@@ -1,0 +1,153 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject ILicenseService License
+@inject ILicenseActivation Activation
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+@* Machine ID, current licence and activation: used on the first-run Activation page and on Administration → Licence. *@
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Style="height:100%">
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>1. This computer's ID</b></MudText>
+            <MudText Typo="Typo.body2" Class="muted mb-3">Send this code to your SchoolMS vendor. They will send back a licence file made for this computer only.</MudText>
+            <div class="d-flex align-center gap-2 machine-id-box">
+                <span class="machine-id" id="machine-id">@Activation.MachineId</span>
+                <MudTooltip Text="Copy">
+                    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" OnClick="CopyAsync" aria-label="Copy machine ID" />
+                </MudTooltip>
+            </div>
+
+            <MudDivider Class="my-4" />
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Current licence</b></MudText>
+            <div class="d-flex align-center gap-2 mb-2">
+                <MudChip T="string" Color="@StatusColor" Icon="@StatusIcon" Variant="Variant.Filled">@StatusText</MudChip>
+            </div>
+            @if (License.Message is { } message)
+            {
+                <MudText Typo="Typo.body2" Class="mb-2">@message</MudText>
+            }
+            @if (Activation.Current is { } l)
+            {
+                <MudSimpleTable Dense Elevation="0" Class="license-details">
+                    <tbody>
+                        <tr><td class="muted">School</td><td><b>@l.SchoolName</b></td></tr>
+                        <tr><td class="muted">Edition</td><td>@l.Edition</td></tr>
+                        <tr><td class="muted">Students allowed</td><td>@l.MaxStudents.ToString("#,0")</td></tr>
+                        <tr><td class="muted">Issued</td><td>@l.IssuedAt.ToString("dd MMM yyyy")</td></tr>
+                        <tr><td class="muted">Valid until</td><td><b>@l.ExpiresAt.ToString("dd MMM yyyy")</b> @DaysLeft(l)</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Style="height:100%">
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>2. Install the licence</b></MudText>
+            <MudText Typo="Typo.body2" Class="muted mb-3">Choose the <b>.lic</b> file you received, or paste its contents below.</MudText>
+            <MudFileUpload T="IBrowserFile" Accept=".lic,.json,.txt" FilesChanged="FileChosenAsync">
+                <CustomContent>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync" Disabled="_busy">Choose licence file</MudButton>
+                </CustomContent>
+            </MudFileUpload>
+            <MudTextField T="string" @bind-Value="_text" Immediate Label="Licence text" Variant="Variant.Outlined" Lines="8" Class="mt-3 license-text"
+                          Placeholder="{ &quot;license&quot;: { ... }, &quot;signature&quot;: &quot;...&quot; }" />
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense Class="mt-2">@_error</MudAlert>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" StartIcon="@Icons.Material.Filled.VerifiedUser"
+                       Disabled="@(_busy || string.IsNullOrWhiteSpace(_text))" OnClick="ActivateAsync">
+                @if (_busy) { <MudProgressCircular Indeterminate Size="Size.Small" Class="mr-2" /> }
+                Activate
+            </MudButton>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    [Parameter] public EventCallback OnActivated { get; set; }
+
+    private string? _text;
+    private string? _error;
+    private bool _busy;
+
+    private Color StatusColor => License.Status switch
+    {
+        LicenseStatus.Valid => Color.Success,
+        LicenseStatus.ExpiringSoon => Color.Warning,
+        _ => Color.Error,
+    };
+
+    private string StatusIcon => License.Status switch
+    {
+        LicenseStatus.Valid => Icons.Material.Filled.CheckCircle,
+        LicenseStatus.ExpiringSoon => Icons.Material.Filled.Schedule,
+        _ => Icons.Material.Filled.Block,
+    };
+
+    private string StatusText => License.Status switch
+    {
+        LicenseStatus.Valid => "Active",
+        LicenseStatus.ExpiringSoon => "Expiring soon",
+        LicenseStatus.Expired => "Expired · read-only",
+        _ => Activation.Current is null ? "Not activated" : "Invalid · read-only",
+    };
+
+    private string DaysLeft(LicenseData l)
+    {
+        var days = l.ExpiresAt.DayNumber - Clock.Today.DayNumber;
+        return days >= 0 ? $"({days} days left)" : "";
+    }
+
+    private async Task CopyAsync()
+    {
+        bool ok;
+        try
+        {
+            ok = await JS.InvokeAsync<bool>("schoolms.copyText", Activation.MachineId);
+        }
+        catch (JSException)
+        {
+            ok = false;
+        }
+        Snackbar.Add(ok ? "Machine ID copied." : "Select the code and copy it by hand.", ok ? Severity.Success : Severity.Info);
+    }
+
+    private async Task FileChosenAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        _error = null;
+        if (file.Size > 64 * 1024)
+        {
+            _error = "That file is too large to be a licence.";
+            return;
+        }
+        using var reader = new StreamReader(file.OpenReadStream(64 * 1024));
+        _text = await reader.ReadToEndAsync();
+        await ActivateAsync();
+    }
+
+    private async Task ActivateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_text)) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var result = await Activation.ActivateAsync(_text);
+            if (!result.Success)
+            {
+                _error = result.Message;
+                return;
+            }
+            _text = null;
+            Snackbar.Add(result.Message, Severity.Success);
+            await OnActivated.InvokeAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

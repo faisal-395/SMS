@@ -5,6 +5,8 @@
 @inject DashboardService Dashboard
 @inject IClock Clock
 @inject UiHelper Ui
+@inject SchoolMS.Application.Backup.BackupService Backups
+@inject ICurrentUser User
 
 <PageHeader Title="Dashboard" Subtitle="@Subtitle" Icon="@Icons.Material.Outlined.Dashboard" />
 
@@ -15,6 +17,12 @@
 else if (_admin is not null)
 {
     var a = _admin;
+    @if (User.HasPermission(Permissions.Admin.Backup) && Backups.Overdue)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3" Icon="@Icons.Material.Outlined.Backup">
+            There is no backup from the last 2 days. <MudLink Href="/admin/backups" Color="Color.Inherit"><u>Open backups</u></MudLink>
+        </MudAlert>
+    }
     <MudGrid Spacing="3">
         <MudItem xs="12" sm="6" lg="3"><StatCard Label="Students" Value="@a.Students.ToString("#,0")" Icon="@Icons.Material.Outlined.Groups" Href="/students"
             Hint="@MovementText(a)" /></MudItem>

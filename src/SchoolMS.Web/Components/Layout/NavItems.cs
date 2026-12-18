@@ -78,6 +78,8 @@ public static class NavItems
         [
             new("Users", "/admin/users", Icons.Material.Outlined.ManageAccounts, Permissions.Admin.Users),
             new("Audit log", "/admin/audit", Icons.Material.Outlined.History, Permissions.Admin.AuditLog),
+            new("Backups", "/admin/backups", Icons.Material.Outlined.Backup, Permissions.Admin.Backup),
+            new("Licence", "/admin/license", Icons.Material.Outlined.VerifiedUser, Permissions.Admin.License),
         ]),
     ];
 }

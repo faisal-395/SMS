@@ -31,6 +31,12 @@ public static class WebServiceExtensions
         }).AllowAnonymous();
 
         app.MapGet("/health", () => Results.Ok("ok")).AllowAnonymous();
+
+        app.MapGet("/admin/backups/{name}", (string name, SchoolMS.Application.Backup.BackupService backups) =>
+            backups.DownloadPath(name) is { } path
+                ? Results.File(path, "application/octet-stream", name, enableRangeProcessing: true)
+                : Results.NotFound())
+            .RequireAuthorization(SchoolMS.Application.Security.Permissions.Admin.Backup);
         return app;
     }
 

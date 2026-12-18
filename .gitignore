@@ -8,6 +8,8 @@ logs/
 data/
 backups/
 *.pem
+# The licence PUBLIC key is meant to be committed; every other .pem (private keys) stays out.
+!src/SchoolMS.Licensing/Keys/public.pem
 *.key
 private*.xml
 publish/

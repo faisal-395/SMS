@@ -207,3 +207,11 @@ tr.mark-fail td { color: var(--mud-palette-error); }
 .stat-link { color: inherit; text-decoration: none; display: block; }
 .global-search { width: 340px; max-width: 40vw; }
 .global-search .mud-input { background: rgba(255,255,255,.12); border-radius: 6px; }
+
+/* ---- Licence & backups ---- */
+.machine-id-box { background: var(--mud-palette-background-gray); border-radius: 8px; padding: 6px 6px 6px 14px; width: fit-content; }
+.machine-id { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 1.35rem; font-weight: 600; letter-spacing: .08em; user-select: all; }
+.license-details td { border-bottom: none !important; padding: 4px 8px !important; }
+.license-text textarea { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
+.activation-card { max-width: 980px; }
+.stat-card .muted { overflow-wrap: anywhere; }

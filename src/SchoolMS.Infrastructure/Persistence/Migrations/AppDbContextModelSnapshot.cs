@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218105549_AddStaffAttendanceAndPayroll";
+    public override string LastMigrationId => "20261218112513_AddLicenseState";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2714,6 +2714,54 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasFilter("is_deleted = false");
 
                 b.ToTable("staff_attendance");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Schools.LicenseState", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<DateOnly>("LastSeenOn")
+                    .HasColumnType("date")
+                    .HasColumnName("last_seen_on");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_license_state");
+
+                b.HasIndex("SchoolId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_license_state_school_id")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("license_state");
             });
 
         modelBuilder.Entity("SchoolMS.Domain.Schools.School", b =>

@@ -8,6 +8,16 @@ window.schoolms = {
         link.click();
         link.remove();
     },
+    copyText: function (text) {
+        if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true);
+        // LAN over plain http: the async clipboard API is unavailable, fall back to a hidden textarea.
+        const area = document.createElement('textarea');
+        area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
+        document.body.appendChild(area); area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        return ok;
+    },
     // Opens a PDF in a new tab for printing.
     openPdf: function (base64) {
         const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));

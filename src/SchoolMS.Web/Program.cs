@@ -53,7 +53,9 @@ builder.Services.AddMudServices(o =>
 });
 
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(builder.Configuration, paths);
+// Development runs without a licence unless Licensing:DevUnlimited is false. Release builds always check.
+var devUnlimitedLicense = builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Licensing:DevUnlimited", true);
+builder.Services.AddInfrastructure(builder.Configuration, paths, devUnlimitedLicense);
 builder.Services.AddWebServices();
 
 // Auth: Identity cookies + permission policies.
@@ -83,6 +85,31 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(paths.Data, "keys")));
 
 var app = builder.Build();
+
+// Command-line modes used by the installer: --backup (before an upgrade) and --migrate (after copying new files).
+if (args.Contains("--backup") || args.Contains("--migrate"))
+{
+    try
+    {
+        if (args.Contains("--backup"))
+        {
+            var file = await app.Services.GetRequiredService<IBackupEngine>().BackupAsync(BackupKind.BeforeUpgrade);
+            Console.WriteLine($"Backup written: {file.Name}");
+        }
+        if (args.Contains("--migrate"))
+        {
+            await app.Services.InitialiseDatabaseAsync();
+            Console.WriteLine("Database is up to date.");
+        }
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        Log.Error(ex, "Command-line task failed");
+        return 1;
+    }
+}
 
 await app.Services.InitialiseDatabaseAsync();
 // DevSeed=false lets you try the first-run wizard in development.
@@ -115,6 +142,7 @@ app.MapAttendanceEndpoints();
 app.MapExamEndpoints();
 app.MapPayrollEndpoints();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 public partial class Program;

@@ -6,6 +6,15 @@ using SchoolMS.Infrastructure.Identity;
 
 namespace SchoolMS.Infrastructure.Persistence.Configurations;
 
+internal sealed class LicenseStateConfiguration : IEntityTypeConfiguration<LicenseState>
+{
+    public void Configure(EntityTypeBuilder<LicenseState> b)
+    {
+        b.ToTable("license_state");
+        b.HasIndex(x => x.SchoolId).IsUnique().HasFilter(Sql.NotDeleted);
+    }
+}
+
 internal sealed class SchoolConfiguration : IEntityTypeConfiguration<School>
 {
     public void Configure(EntityTypeBuilder<School> b)

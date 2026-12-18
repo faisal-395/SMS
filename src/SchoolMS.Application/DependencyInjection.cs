@@ -11,6 +11,7 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: true);
         services.AddSingleton<IClock, SystemClock>();
+        services.AddScoped<Backup.BackupService>();
         services.AddScoped<SetupService>();
         services.AddScoped<Auditing.AuditLogService>();
         services.AddScoped<Academics.AccessScope>();

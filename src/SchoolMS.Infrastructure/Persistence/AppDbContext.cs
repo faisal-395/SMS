@@ -28,6 +28,7 @@ public partial class AppDbContext(
 
     public DbSet<School> Schools => Set<School>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<LicenseState> LicenseStates => Set<LicenseState>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

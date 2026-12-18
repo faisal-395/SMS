@@ -19,7 +19,7 @@ public static class DependencyInjection
         options.UseNpgsql(connectionString, npg => npg.MigrationsHistoryTable("__ef_migrations_history"))
                .UseSnakeCaseNamingConvention();
 
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, StoragePaths paths)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, StoragePaths paths, bool devUnlimitedLicense = false)
     {
         var cs = configuration.GetConnectionString("Default") ?? DefaultConnection;
 
@@ -29,7 +29,19 @@ public static class DependencyInjection
 
         services.AddSingleton(paths);
         services.AddSingleton<ICurrentSchool, SingleSchoolProvider>();
-        services.AddSingleton<ILicenseService, UnlimitedLicenseService>();
+        if (devUnlimitedLicense)
+        {
+            services.AddSingleton<UnlimitedLicenseService>();
+            services.AddSingleton<ILicenseService>(sp => sp.GetRequiredService<UnlimitedLicenseService>());
+            services.AddSingleton<ILicenseActivation>(sp => sp.GetRequiredService<UnlimitedLicenseService>());
+        }
+        else
+        {
+            services.AddSingleton<FileLicenseService>();
+            services.AddSingleton<ILicenseService>(sp => sp.GetRequiredService<FileLicenseService>());
+            services.AddSingleton<ILicenseActivation>(sp => sp.GetRequiredService<FileLicenseService>());
+            services.AddHostedService<LicenseMonitor>();
+        }
 
         services.AddScoped<AppDbContextFactory>();
         services.AddScoped<IAppDbContextFactory>(sp => sp.GetRequiredService<AppDbContextFactory>());
@@ -63,6 +75,9 @@ public static class DependencyInjection
         services.AddTransient<Application.Messaging.ISmsGateway, Sms.NullSmsGateway>();
         services.AddTransient<Application.Messaging.ISmsGateway, Sms.HttpSmsGateway>();
         services.AddHostedService<Sms.SmsOutboxWorker>();
+
+        services.AddSingleton<IBackupEngine, Backup.PgBackupEngine>();
+        if (configuration.GetValue("Backup:Daily", true)) services.AddHostedService<Backup.BackupWorker>();
         return services;
     }
 
@@ -76,5 +91,6 @@ public static class DependencyInjection
         }
         await scope.ServiceProvider.GetRequiredService<IIdentityService>().EnsureRolesAsync(ct);
         await services.GetRequiredService<ICurrentSchool>().RefreshAsync(ct);
+        await services.GetRequiredService<ILicenseService>().RefreshAsync(ct);
     }
 }

@@ -1,0 +1,33 @@
+@page "/activation"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@using SchoolMS.Application.Setup
+@using SchoolMS.Web.Components.Pages.Admin
+@inject SetupService Setup
+@inject NavigationManager Nav
+
+<PageTitle>Activate SchoolMS</PageTitle>
+
+@* Only for a fresh install (before the first-run setup). Afterwards the licence is managed by an admin under Administration → Licence. *@
+<MudPaper Class="setup-card activation-card" Elevation="4">
+    <MudText Typo="Typo.h5">Activate SchoolMS</MudText>
+    <MudText Typo="Typo.body2" Class="muted mb-4">Before setting up your school, install the licence for this computer.</MudText>
+    @if (_ready)
+    {
+        <ActivationPanel OnActivated="@(() => Nav.NavigateTo("/setup", forceLoad: true))" />
+    }
+</MudPaper>
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Setup.IsSetupRequiredAsync())
+        {
+            if (RendererInfo.IsInteractive) Nav.NavigateTo("/admin/license");
+            return;
+        }
+        _ready = true;
+    }
+}

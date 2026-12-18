@@ -1,0 +1,175 @@
+@page "/admin/backups"
+@attribute [Authorize(Policy = Permissions.Admin.Backup)]
+@using SchoolMS.Application.Backup
+@inject BackupService Backups
+@inject IClock Clock
+@inject UiHelper Ui
+@inject IDialogService Dialogs
+@inject NavigationManager Nav
+
+<PageTitle>Backups · SchoolMS</PageTitle>
+<PageHeader Title="Backups" Subtitle="A backup is taken automatically every day. Keep a second copy on a USB or another drive." Icon="@Icons.Material.Outlined.Backup">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Backup" OnClick="BackupNowAsync" Disabled="_busy">
+        @if (_busy) { <MudProgressCircular Indeterminate Size="Size.Small" Class="mr-2" /> }
+        Back up now
+    </MudButton>
+</PageHeader>
+
+@if (_status is { } s)
+{
+    <MudGrid Spacing="3" Class="mb-1">
+        <MudItem xs="12" md="4">
+            <StatCard Label="Last backup" Value="@(s.LastSuccessUtc is { } last ? Ago(last) : "Never")" Icon="@Icons.Material.Outlined.Backup"
+                      Color="@(s.Overdue ? Color.Error : Color.Success)" Hint="@(s.LastSuccessUtc is { } l ? Clock.ToLocal(l).ToString("dd MMM yyyy, h:mm tt") : "Take a backup now")" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <StatCard Label="Backups kept" Value="@s.Files.Count.ToString()" Icon="@Icons.Material.Outlined.Inventory2" Hint="@($"{FileSize(s.Files.Sum(f => f.SizeBytes))} in {s.Folder}")" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <StatCard Label="Second copy" Value="@(s.Settings.SecondPath is null ? "Off" : "On")" Icon="@Icons.Material.Outlined.Usb"
+                      Color="@(s.Settings.SecondPath is null ? Color.Warning : Color.Success)" Hint="@(s.Settings.SecondPath ?? "Set a USB or D: drive folder below")" />
+        </MudItem>
+    </MudGrid>
+
+    @if (s.LastError is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@error</MudAlert>
+    }
+    else if (s.Overdue)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">There is no backup from the last 2 days. Take one now.</MudAlert>
+    }
+
+    <MudGrid Spacing="3">
+        <MudItem xs="12" lg="8">
+            <MudPaper Class="pa-0">
+                <MudTable Items="s.Files" Dense Hover Elevation="0" Height="480px" FixedHeader>
+                    <ToolBarContent><MudText Typo="Typo.subtitle1"><b>Backup files</b></MudText></ToolBarContent>
+                    <HeaderContent>
+                        <MudTh>Taken</MudTh><MudTh>Type</MudTh><MudTh Style="text-align:right">Size</MudTh><MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@Clock.ToLocal(context.CreatedUtc).ToString("dd MMM yyyy, h:mm tt")<div class="muted" style="font-size:.75rem">@context.Name</div></MudTd>
+                        <MudTd><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@KindColor(context.Kind)">@KindText(context.Kind)</MudChip></MudTd>
+                        <MudTd Style="text-align:right">@FileSize(context.SizeBytes)</MudTd>
+                        <MudTd Style="text-align:right; white-space:nowrap">
+                            <MudTooltip Text="Download"><MudIconButton Icon="@Icons.Material.Outlined.Download" Size="Size.Small" Href="@($"/admin/backups/{context.Name}")" Target="_blank" /></MudTooltip>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="_busy" OnClick="@(() => RestoreAsync(context))">Restore</MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Backup" Title="No backups yet" Text="Click “Back up now”." /></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Class="pa-4 mb-3">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Settings</b></MudText>
+                <MudTextField @bind-Value="_secondPath" Label="Second copy folder" Placeholder="E:\SchoolMS-Backups" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              HelperText="Every backup is also copied here (USB drive or another disk). Leave empty to turn off." Clearable />
+                <MudNumericField @bind-Value="_keep" Label="Backups to keep" Variant="Variant.Outlined" Margin="Margin.Dense" Min="3" Max="365" Class="mt-3" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3" OnClick="SaveSettingsAsync">Save settings</MudButton>
+            </MudPaper>
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle1" Class="mb-1"><b>Restore from a file</b></MudText>
+                <MudText Typo="Typo.body2" Class="muted mb-3">For a backup kept on a USB drive or another computer (.dump file). A safety backup of the current data is taken first.</MudText>
+                <MudFileUpload T="IBrowserFile" Accept=".dump" FilesChanged="RestoreUploadAsync">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Restore" OnClick="@context.OpenFilePickerAsync" Disabled="_busy">Choose backup file</MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private BackupStatus? _status;
+    private string? _secondPath;
+    private int _keep = 30;
+    private bool _busy;
+
+    protected override void OnInitialized() => Load();
+
+    private void Load()
+    {
+        _status = Backups.Status();
+        _secondPath = _status.Settings.SecondPath;
+        _keep = _status.Settings.KeepCount;
+        _busy = _status.IsBusy;
+    }
+
+    private async Task BackupNowAsync()
+    {
+        _busy = true;
+        await Ui.RunAsync(() => Backups.BackupNowAsync(), "Backup taken.");
+        Load();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        if (await Ui.RunAsync(() => Backups.SaveSettingsAsync(new BackupSettings(_secondPath, _keep)), "Backup settings saved.")) Load();
+    }
+
+    private async Task<bool> ConfirmRestoreAsync(string what) =>
+        await Dialogs.ConfirmAsync("Restore backup?",
+            $"All data will be replaced with {what}. Anything entered after that backup will be lost (a safety backup of the current data is taken first). Everyone using SchoolMS will be disconnected for a moment.",
+            "Restore", danger: true);
+
+    private async Task RestoreAsync(BackupFile file)
+    {
+        if (!await ConfirmRestoreAsync($"the backup from {Clock.ToLocal(file.CreatedUtc):dd MMM yyyy, h:mm tt}")) return;
+        _busy = true;
+        StateHasChanged();
+        if (await Ui.RunAsync(() => Backups.RestoreAsync(file.Name), "Backup restored."))
+            Nav.NavigateTo("/", forceLoad: true);
+        else
+            Load();
+    }
+
+    private async Task RestoreUploadAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        if (!await ConfirmRestoreAsync($"the backup file {file.Name}")) return;
+        _busy = true;
+        StateHasChanged();
+        if (await Ui.RunAsync(async () =>
+            {
+                await using var stream = file.OpenReadStream(BackupService.MaxUploadBytes);
+                await Backups.RestoreUploadAsync(stream);
+            }, "Backup restored."))
+            Nav.NavigateTo("/", forceLoad: true);
+        else
+            Load();
+    }
+
+    private string Ago(DateTime utc)
+    {
+        var span = Clock.UtcNow - utc;
+        return span.TotalMinutes < 2 ? "Just now"
+            : span.TotalHours < 1 ? $"{(int)span.TotalMinutes} min ago"
+            : span.TotalDays < 1 ? $"{(int)span.TotalHours} h ago"
+            : $"{(int)span.TotalDays} days ago";
+    }
+
+    private static string FileSize(long bytes) => bytes switch
+    {
+        >= 1024 * 1024 => $"{bytes / 1024d / 1024:0.#} MB",
+        >= 1024 => $"{bytes / 1024d:0} KB",
+        _ => $"{bytes} B",
+    };
+
+    private static string KindText(BackupKind k) => k switch
+    {
+        BackupKind.Manual => "Manual",
+        BackupKind.BeforeRestore => "Before restore",
+        BackupKind.BeforeUpgrade => "Before upgrade",
+        _ => "Daily",
+    };
+
+    private static Color KindColor(BackupKind k) => k switch
+    {
+        BackupKind.Manual => Color.Primary,
+        BackupKind.Auto => Color.Default,
+        _ => Color.Warning,
+    };
+}

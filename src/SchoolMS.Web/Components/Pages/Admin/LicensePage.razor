@@ -1,0 +1,8 @@
+@page "/admin/license"
+@attribute [Authorize(Policy = Permissions.Admin.License)]
+@inject NavigationManager Nav
+
+<PageTitle>Licence · SchoolMS</PageTitle>
+<PageHeader Title="Licence" Subtitle="This computer's ID and the SchoolMS licence. Renew before it expires to keep saving data." Icon="@Icons.Material.Outlined.VerifiedUser" />
+
+<ActivationPanel OnActivated="@(() => Nav.NavigateTo("/admin/license", forceLoad: true))" />
