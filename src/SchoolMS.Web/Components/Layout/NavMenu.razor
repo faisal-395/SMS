@@ -1,5 +1,6 @@
 <MudNavMenu Color="Color.Inherit" Bordered="false" Class="app-nav">
     <MudNavLink Href="@NavItems.Dashboard.Href" Match="NavLinkMatch.All" Icon="@NavItems.Dashboard.Icon">@NavItems.Dashboard.Title</MudNavLink>
+    <MudNavLink Href="@NavItems.Reports.Href" Match="NavLinkMatch.All" Icon="@NavItems.Reports.Icon">@NavItems.Reports.Title</MudNavLink>
     @foreach (var group in _groups)
     {
         <MudNavGroup Title="@group.Title" Icon="@group.Icon" Expanded="@IsActiveGroup(group)">

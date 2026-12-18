@@ -13,7 +13,7 @@ namespace SchoolMS.Application.Attendance;
 /// <summary>Monthly register, attendance % and the daily absentee list.</summary>
 public sealed class AttendanceReportService(
     IAppDbContextFactory dbFactory, ICurrentUser user, AccessScope scope, IClock clock,
-    ICurrentSchool school, StoragePaths paths, IPdfRenderer pdf)
+    ICurrentSchool school, StoragePaths paths, IPdfRenderer pdf, IExcelService excel)
 {
     public async Task<AttendanceRegister> RegisterAsync(Guid sectionId, DateOnly month, CancellationToken ct = default)
     {
@@ -62,6 +62,44 @@ public sealed class AttendanceReportService(
     {
         var register = await RegisterAsync(sectionId, month, ct);
         return pdf.AttendanceRegister(new AttendanceRegisterData(PrintHelpers.Header(school, paths), register));
+    }
+
+    public async Task<byte[]> RegisterExcelAsync(Guid sectionId, DateOnly month, CancellationToken ct = default)
+    {
+        var r = await RegisterAsync(sectionId, month, ct);
+        var headers = new List<string> { "Roll", "Adm. no", "Name" };
+        headers.AddRange(r.Days.Select(d => d.Date.Day.ToString()));
+        headers.AddRange(["P", "A", "L", "Lv", "%"]);
+        var rows = r.Rows.Select(x =>
+        {
+            var row = new List<object?> { x.RollNo, x.AdmissionNo, x.Name };
+            row.AddRange(x.Cells.Select((c, i) => (object?)(c is { } s ? AttendanceRules.Code(s) : r.Days[i].Kind == DayKind.School ? null : "-")));
+            row.AddRange([x.Counts.Present, x.Counts.Absent, x.Counts.Late, x.Counts.Leave, x.Counts.Percent]);
+            return (IReadOnlyList<object?>)row;
+        });
+        return excel.Write(new ExcelSheet("Register", headers, rows, Title: $"Attendance register {r.SectionLabel} — {r.Month:MMMM yyyy}"));
+    }
+
+    public async Task<byte[]> PercentagesExcelAsync(PercentFilter f, CancellationToken ct = default)
+    {
+        var rows = await PercentagesAsync(f, ct);
+        return excel.Write(new ExcelSheet("Attendance %",
+            ["Adm. no", "Name", "Father", "Class", "Mobile", "Present", "Absent", "Late", "Leave", "%"],
+            rows.Select(x => (IReadOnlyList<object?>)[x.AdmissionNo, x.Name, x.FatherName, x.ClassLabel, x.GuardianMobile,
+                x.Counts.Present, x.Counts.Absent, x.Counts.Late, x.Counts.Leave, x.Counts.Percent]),
+            Title: $"Attendance percentage {f.From:dd-MMM-yyyy} to {f.To:dd-MMM-yyyy}"));
+    }
+
+    public async Task<byte[]> DailyExcelAsync(DateOnly date, Guid? classId = null, CancellationToken ct = default)
+    {
+        var d = await DailyAsync(date, classId, ct);
+        return excel.Write(
+            new ExcelSheet("Absentees", ["Adm. no", "Name", "Father", "Class", "Status", "Remarks", "Mobile", "SMS"],
+                d.Absentees.Select(x => (IReadOnlyList<object?>)[x.AdmissionNo, x.Name, x.FatherName, x.ClassLabel, x.Status.ToString(), x.Remarks, x.GuardianMobile, x.SmsStatus]),
+                Title: $"Absentees {date:dd-MMM-yyyy}"),
+            new ExcelSheet("Not marked", ["Section", "Class teacher", "Students"],
+                d.Unmarked.Select(x => (IReadOnlyList<object?>)[x.Label, x.ClassTeacher, x.Students]),
+                Title: $"Sections without attendance {date:dd-MMM-yyyy}"));
     }
 
     public async Task<IReadOnlyList<PercentRow>> PercentagesAsync(PercentFilter f, CancellationToken ct = default)

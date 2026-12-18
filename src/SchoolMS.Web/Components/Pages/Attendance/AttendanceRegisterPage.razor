@@ -8,6 +8,7 @@
 <PageHeader Title="Attendance register" Subtitle="Monthly register for a section. Late counts as attended; holidays are left out." Icon="@Icons.Material.Outlined.CalendarViewMonth">
     @if (_register is not null)
     {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PictureAsPdf" Href="@PdfUrl" Target="_blank">Print register</MudButton>
     }
 </PageHeader>
@@ -92,6 +93,7 @@ else
     private List<DateOnly> _months = [];
     private AttendanceRegister? _register;
 
+    private string ExcelUrl => $"/attendance/register.xlsx?sectionId={_sectionId}&month={_month:yyyy-MM}";
     private string PdfUrl => $"/attendance/register.pdf?sectionId={_sectionId}&month={_month:yyyy-MM}";
     private decimal? Average => _register!.Rows.Where(r => r.Counts.Percent is not null).Select(r => r.Counts.Percent!.Value).DefaultIfEmpty().Average() is var a && _register.Rows.Any(r => r.Counts.Percent is not null) ? Math.Round(a, 1) : null;
 

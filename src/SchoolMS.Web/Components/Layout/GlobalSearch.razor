@@ -1,1 +1,52 @@
-@* Global search is completed in Phase 7. *@
+@using SchoolMS.Application.Dashboard
+@inject SearchService Search
+@inject NavigationManager Nav
+
+<div class="global-search mr-2">
+    <MudAutocomplete T="SearchHit" @ref="_box" Value="_value" ValueChanged="GoAsync" SearchFunc="SearchAsync" ToStringFunc="@(h => h?.Title)"
+                     Placeholder="Search students, staff, vouchers…  ( / )" Variant="Variant.Outlined" Margin="Margin.Dense" Dense
+                     AdornmentIcon="@Icons.Material.Filled.Search" Adornment="Adornment.Start" DebounceInterval="250" MinCharacters="2"
+                     ResetValueOnEmptyText Clearable MaxItems="12" ShowProgressIndicator InputId="global-search" CoerceText="false" CoerceValue="false">
+        <ItemTemplate Context="hit">
+            <div class="d-flex align-center gap-2">
+                <MudIcon Icon="@IconFor(hit.Kind)" Size="Size.Small" Color="@ColorFor(hit.Kind)" />
+                <div style="min-width:0">
+                    <div class="text-truncate"><b>@hit.Title</b></div>
+                    @if (hit.Subtitle is not null) { <div class="muted text-truncate" style="font-size:.78rem">@hit.Subtitle</div> }
+                </div>
+            </div>
+        </ItemTemplate>
+        <NoItemsTemplate><MudText Class="pa-2 muted" Typo="Typo.body2">Nothing found.</MudText></NoItemsTemplate>
+    </MudAutocomplete>
+</div>
+
+@code {
+    private MudAutocomplete<SearchHit> _box = default!;
+    private SearchHit? _value;
+
+    private Task<IEnumerable<SearchHit>> SearchAsync(string text, CancellationToken ct) =>
+        Search.SearchAsync(text, ct: ct).ContinueWith(t => (IEnumerable<SearchHit>)t.Result, ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+
+    private async Task GoAsync(SearchHit? hit)
+    {
+        if (hit is null) return;
+        _value = null;
+        await _box.ClearAsync();
+        Nav.NavigateTo(hit.Url, forceLoad: hit.Url.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string IconFor(SearchKind k) => k switch
+    {
+        SearchKind.Student => Icons.Material.Outlined.School,
+        SearchKind.Staff => Icons.Material.Outlined.Badge,
+        SearchKind.Voucher => Icons.Material.Outlined.ReceiptLong,
+        _ => Icons.Material.Outlined.Receipt,
+    };
+
+    private static Color ColorFor(SearchKind k) => k switch
+    {
+        SearchKind.Student => Color.Primary,
+        SearchKind.Staff => Color.Secondary,
+        _ => Color.Success,
+    };
+}

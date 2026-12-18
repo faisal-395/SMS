@@ -11,6 +11,7 @@ public sealed record NavGroupItem(string Title, string Icon, IReadOnlyList<NavLi
 public static class NavItems
 {
     public static readonly NavLinkItem Dashboard = new("Dashboard", "/", Icons.Material.Outlined.Dashboard, Exact: true);
+    public static readonly NavLinkItem Reports = new("Reports", "/reports", Icons.Material.Outlined.Assessment, Exact: true);
 
     public static IReadOnlyList<NavGroupItem> Groups { get; } =
     [

@@ -151,6 +151,17 @@ public sealed class FeeReportService(IAppDbContextFactory dbFactory, ICurrentUse
             .ToList();
     }
 
+    public async Task<byte[]> MonthlySummaryExcelAsync(DateOnly month, CancellationToken ct = default)
+    {
+        var rows = await MonthlySummaryAsync(month, ct);
+        return excel.Write(new ExcelSheet("Summary",
+            ["Class", "Vouchers", "Billed", "Collected", "Outstanding", "Recovery %"],
+            rows.Select(r => (IReadOnlyList<object?>)[r.ClassName, r.Vouchers, r.Billed, r.Collected, r.Outstanding,
+                r.Billed == 0 ? null : Math.Round(100m * r.Collected / r.Billed, 1)])
+                .Append([ "Total", rows.Sum(r => r.Vouchers), rows.Sum(r => r.Billed), rows.Sum(r => r.Collected), rows.Sum(r => r.Outstanding), null ]),
+            Title: $"Monthly fee summary {month:MMMM yyyy}"));
+    }
+
     /// <summary>Headline numbers for the dashboard and the fee screens.</summary>
     public async Task<(decimal CollectedToday, decimal CollectedThisMonth, decimal Outstanding, int Defaulters)> SnapshotAsync(CancellationToken ct = default)
     {

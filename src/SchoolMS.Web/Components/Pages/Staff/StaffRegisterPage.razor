@@ -6,6 +6,7 @@
 
 <PageTitle>Staff register · SchoolMS</PageTitle>
 <PageHeader Title="Staff attendance register" Subtitle="Monthly register for all staff. Holidays are left out." Icon="@Icons.Material.Outlined.CalendarViewMonth">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank" Class="no-print">Excel</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true" Class="no-print">Print</MudButton>
 </PageHeader>
 
@@ -63,6 +64,7 @@ else
 
 @code {
     private DateOnly _month;
+    private string ExcelUrl => $"/staff/attendance/register.xlsx?month={_month:yyyy-MM}";
     private List<DateOnly> _months = [];
     private StaffRegister? _register;
 

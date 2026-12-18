@@ -31,7 +31,7 @@
     <MudMainContent>
         <LicenseBanner />
         <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4 px-4">
-            @Body
+            <CascadingValue Value="_dark" Name="DarkMode">@Body</CascadingValue>
         </MudContainer>
     </MudMainContent>
 </MudLayout>

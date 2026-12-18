@@ -36,6 +36,12 @@ public static class FeeEndpoints
                 $"fee-collection-{from:yyyyMMdd}-{to:yyyyMMdd}.xlsx");
         });
 
+        reports.MapGet("/summary.xlsx", async (FeeReportService r, [FromQuery] string? month, CancellationToken ct) =>
+        {
+            var m = AttendanceEndpoints.ParseMonth(month);
+            return Results.File(await r.MonthlySummaryExcelAsync(m, ct), StudentEndpoints.ExcelType, $"fee-summary-{m:yyyy-MM}.xlsx");
+        });
+
         return app;
     }
 }

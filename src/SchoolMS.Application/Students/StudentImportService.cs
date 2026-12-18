@@ -23,7 +23,7 @@ public sealed record ImportPreview(Guid SessionId, IReadOnlyList<ImportRow> Rows
     public int ErrorCount => Rows.Count(r => !r.IsValid);
 }
 
-/// <summary>Excel import of existing students: template → upload → validation preview → import.</summary>
+/// <summary>Excel import of existing students (template → upload → validation preview → import), and export of the student list.</summary>
 public sealed class StudentImportService(
     IAppDbContextFactory dbFactory,
     ICurrentUser user,
@@ -39,6 +39,23 @@ public sealed class StudentImportService(
     ];
 
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "d-M-yyyy", "dd.MM.yyyy", "dd-MMM-yyyy", "d MMM yyyy", "MM/dd/yyyy"];
+
+    /// <summary>The student list as filtered on the Students page (same access rules), as an Excel file.</summary>
+    public async Task<byte[]> ExportAsync(StudentFilter filter, CancellationToken ct = default)
+    {
+        var rows = new List<StudentListRow>();
+        for (var page = 0; ; page++)
+        {
+            var result = await students.SearchAsync(filter, new PageRequest(page, 500), ct);
+            rows.AddRange(result.Items);
+            if (rows.Count >= result.TotalCount || result.Items.Count == 0) break;
+        }
+        return excel.Write(new ExcelSheet("Students",
+            ["Adm. no", "Name", "Father", "Gender", "Class", "Section", "Roll", "Guardian mobile", "Family", "Status"],
+            rows.Select(r => (IReadOnlyList<object?>)[r.AdmissionNo, r.FullName, r.FatherName, r.Gender.ToString(), r.ClassName, r.SectionName,
+                r.RollNo, r.GuardianMobile, r.FamilyCode, r.Status.ToString()]),
+            Title: "Students"));
+    }
 
     public async Task<byte[]> BuildTemplateAsync(CancellationToken ct = default)
     {

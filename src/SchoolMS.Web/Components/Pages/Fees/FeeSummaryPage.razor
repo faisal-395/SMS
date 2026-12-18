@@ -8,6 +8,8 @@
     <MudSelect T="DateOnly" Value="_month" ValueChanged="MonthChanged" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:150px">
         @foreach (var m in _months) { <MudSelectItem Value="m">@FeeLabels.Month(m)</MudSelectItem> }
     </MudSelect>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
 </PageHeader>
 
 @if (_rows.Count == 0)
@@ -54,6 +56,7 @@ else
 @code {
     private IReadOnlyList<DateOnly> _months = [];
     private DateOnly _month;
+    private string ExcelUrl => $"/fees/reports/summary.xlsx?month={_month:yyyy-MM}";
     private IReadOnlyList<SummaryRow> _rows = [];
 
     protected override async Task OnInitializedAsync()

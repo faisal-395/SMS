@@ -7,6 +7,7 @@
 @inject NavigationManager Nav
 
 <PageHeader Title="Daily attendance" Subtitle="Who is absent, late or on leave, and which sections are still to be marked." Icon="@Icons.Material.Outlined.Today">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
 </PageHeader>
 
@@ -85,6 +86,7 @@ else
 @code {
     private DateOnly _date;
     private Guid? _classId;
+    private string ExcelUrl => QueryUrl.Build("/attendance/daily.xlsx", ("date", _date), ("classId", _classId));
     private IReadOnlyList<LookupItem> _classes = [];
     private DailyAttendance? _data;
     [Inject] private LookupService Lookups { get; set; } = default!;

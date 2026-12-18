@@ -1,9 +1,268 @@
 @page "/"
+@using SchoolMS.Application.Dashboard
+@using SchoolMS.Application.Attendance
 @inject ICurrentSchool CurrentSchool
+@inject DashboardService Dashboard
+@inject IClock Clock
+@inject UiHelper Ui
 
-<PageHeader Title="Dashboard" Subtitle="@CurrentSchool.School?.Name" Icon="@Icons.Material.Outlined.Dashboard" />
+<PageHeader Title="Dashboard" Subtitle="@Subtitle" Icon="@Icons.Material.Outlined.Dashboard" />
 
-<MudPaper Class="pa-6">
-    <MudText Typo="Typo.h6">Welcome to SchoolMS</MudText>
-    <MudText Class="muted">Use the menu on the left to get started.</MudText>
-</MudPaper>
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (_admin is not null)
+{
+    var a = _admin;
+    <MudGrid Spacing="3">
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Students" Value="@a.Students.ToString("#,0")" Icon="@Icons.Material.Outlined.Groups" Href="/students"
+            Hint="@MovementText(a)" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Present today" Value="@AttendanceValue(a.Attendance)" Icon="@Icons.Material.Outlined.HowToReg" Color="Color.Success" Href="/attendance"
+            Hint="@AttendanceHint(a.Attendance)" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Collected today" Value="@Money.Format(a.Fees.CollectedToday)" Icon="@Icons.Material.Outlined.Payments" Color="Color.Info" Href="/fees/reports/collection"
+            Hint="@($"{a.Fees.ReceiptsToday} receipts")" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Outstanding fees" Value="@Money.Format(a.Fees.Outstanding)" Icon="@Icons.Material.Outlined.ReceiptLong" Color="Color.Warning" Href="/fees/reports/defaulters"
+            Hint="@($"{a.Fees.Defaulters} defaulters")" /></MudItem>
+
+        <MudItem xs="12" lg="8">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Typo="Typo.subtitle1"><b>Fees billed vs collected</b></MudText>
+                <MudText Class="muted mb-2" Typo="Typo.body2">Last 6 months · this month @RecoveryText(a.Fees)</MudText>
+                <FeeTrend Trend="a.Trend" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>This month</b></MudText>
+                <MudList T="string" Dense ReadOnly>
+                    <MudListItem Icon="@Icons.Material.Outlined.RequestQuote" Text="@($"Billed: {Money.Format(a.Fees.BilledThisMonth)}")" />
+                    <MudListItem Icon="@Icons.Material.Outlined.Savings" Text="@($"Collected: {Money.Format(a.Fees.CollectedThisMonth)}")" />
+                    <MudListItem Icon="@Icons.Material.Outlined.PersonAdd" Text="@($"Admissions: {a.AdmissionsThisMonth}")" />
+                    <MudListItem Icon="@Icons.Material.Outlined.PersonRemove" Text="@($"Withdrawals: {a.WithdrawalsThisMonth}")" />
+                    <MudListItem Icon="@Icons.Material.Outlined.Badge" Text="@StaffText(a)" Href="/staff/attendance" />
+                    <MudListItem Icon="@Icons.Material.Outlined.Sms" Text="@($"SMS queued: {a.SmsPending} · failed: {a.SmsFailed}")" Href="/sms" />
+                </MudList>
+                @if (a.Attendance.Kind == DayKind.School && a.Attendance.SectionsMarked < a.Attendance.SectionsTotal)
+                {
+                    <MudAlert Severity="Severity.Info" Dense Class="mt-2">
+                        Attendance marked in @a.Attendance.SectionsMarked of @a.Attendance.SectionsTotal sections.
+                    </MudAlert>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle1"><b>Students by class</b></MudText>
+                @if (a.ByClass.Count == 0)
+                {
+                    <EmptyState Title="No students yet" />
+                }
+                else
+                {
+                    <StackedBars SeriesNames="@(["Boys", "Girls"])"
+                                 Rows="@a.ByClass.Select(c => new StackedBars.BarRow(c.ClassName, [c.Boys, c.Girls])).ToList()" />
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+else if (_accounts is not null)
+{
+    var f = _accounts.Fees;
+    <MudGrid Spacing="3">
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Collected today" Value="@Money.Format(f.CollectedToday)" Icon="@Icons.Material.Outlined.Payments" Color="Color.Info" Href="/fees/reports/collection" Hint="@($"{f.ReceiptsToday} receipts")" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Collected this month" Value="@Money.Format(f.CollectedThisMonth)" Icon="@Icons.Material.Outlined.Savings" Color="Color.Success" Href="/fees/reports/summary" Hint="@RecoveryText(f)" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Billed this month" Value="@Money.Format(f.BilledThisMonth)" Icon="@Icons.Material.Outlined.RequestQuote" Href="/fees/vouchers" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Outstanding" Value="@Money.Format(f.Outstanding)" Icon="@Icons.Material.Outlined.ReceiptLong" Color="Color.Warning" Href="/fees/reports/defaulters" Hint="@($"{f.Defaulters} defaulters")" /></MudItem>
+
+        <MudItem xs="12" lg="7">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Typo="Typo.subtitle1"><b>Daily collection</b></MudText>
+                <MudText Class="muted mb-2" Typo="Typo.body2">@Clock.Today.ToString("MMMM yyyy")</MudText>
+                <ColumnChart Categories="@_accounts.ThisMonth.Select(d => d.Date.Day.ToString()).ToList()"
+                             Series="@([new ColumnChart.ChartSeries("Collected", _accounts.ThisMonth.Select(d => d.Amount).ToList())])"
+                             Format="Money.Format" Height="200" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="5">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Typo="Typo.subtitle1"><b>Billed vs collected</b></MudText>
+                <MudText Class="muted mb-2" Typo="Typo.body2">Last 6 months</MudText>
+                <FeeTrend Trend="_accounts.Trend" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <div class="d-flex align-center mb-2">
+                    <MudText Typo="Typo.subtitle1"><b>Top defaulters</b></MudText>
+                    <MudSpacer />
+                    <MudButton Href="/fees/reports/defaulters" Size="Size.Small" EndIcon="@Icons.Material.Filled.ChevronRight">All</MudButton>
+                </div>
+                @if (_accounts.TopDefaulters.Count == 0)
+                {
+                    <EmptyState Title="No defaulters" />
+                }
+                else
+                {
+                    <MudSimpleTable Dense Hover Elevation="0">
+                        <tbody>
+                            @foreach (var d in _accounts.TopDefaulters)
+                            {
+                                <tr>
+                                    <td><MudLink Href="@($"/fees/collect?student={d.StudentId}")">@d.Name</MudLink><div class="muted" style="font-size:.8rem">@d.ClassLabel · @d.MonthsOverdue month(s)</div></td>
+                                    <td class="text-right"><b>@Money.Format(d.Outstanding)</b></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <div class="d-flex align-center mb-2">
+                    <MudText Typo="Typo.subtitle1"><b>Recent payments</b></MudText>
+                    <MudSpacer />
+                    <MudButton Href="/fees/collect" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Collect fee</MudButton>
+                </div>
+                @if (_accounts.RecentPayments.Count == 0)
+                {
+                    <EmptyState Title="No payments yet" />
+                }
+                else
+                {
+                    <MudSimpleTable Dense Hover Elevation="0">
+                        <tbody>
+                            @foreach (var p in _accounts.RecentPayments)
+                            {
+                                <tr>
+                                    <td><MudLink Href="@($"/fees/collect?student={p.StudentId}")">@p.StudentName</MudLink><div class="muted" style="font-size:.8rem">@p.ReceiptNo · @p.Date.ToString("dd MMM") · @p.ClassLabel</div></td>
+                                    <td class="text-right"><b>@Money.Format(p.Amount)</b></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+else if (_teacher is not null)
+{
+    var t = _teacher;
+    @if (t.TodayKind != DayKind.School)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3">No school today@(t.HolidayTitle is null ? "" : $": {t.HolidayTitle}").</MudAlert>
+    }
+    <MudGrid Spacing="3">
+        <MudItem xs="12" lg="7">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>My sections</b></MudText>
+                @if (t.Sections.Count == 0)
+                {
+                    <EmptyState Title="No sections assigned" Text="Ask the admin to assign you sections and subjects." />
+                }
+                else
+                {
+                    <MudSimpleTable Dense Hover Elevation="0">
+                        <thead><tr><th>Section</th><th class="text-right">Students</th><th>Today</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var s in t.Sections)
+                            {
+                                <tr>
+                                    <td>
+                                        <b>@s.Label</b> @if (s.IsClassTeacher) { <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Class teacher</MudChip> }
+                                        <div class="muted" style="font-size:.8rem">@string.Join(", ", s.Subjects)</div>
+                                    </td>
+                                    <td class="text-right">@s.Students</td>
+                                    <td>
+                                        @if (t.TodayKind != DayKind.School) { <span class="muted">—</span> }
+                                        else if (s.MarkedToday) { <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Filled.Check">Marked · @s.AbsentToday absent</MudChip> }
+                                        else { <MudChip T="string" Size="Size.Small" Color="Color.Warning" Icon="@Icons.Material.Outlined.Schedule">Not marked</MudChip> }
+                                    </td>
+                                    <td class="text-right">
+                                        @if (s.IsClassTeacher && t.TodayKind == DayKind.School)
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/attendance?section={s.SectionId}")">Mark attendance</MudButton>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="5">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Marks to enter</b></MudText>
+                @if (t.Pending.Count == 0)
+                {
+                    <EmptyState Title="All caught up" Text="No pending marks for exams held so far." />
+                }
+                else
+                {
+                    <MudList T="string" Dense>
+                        @foreach (var p in t.Pending)
+                        {
+                            <MudListItem Href="@($"/exams/marks?term={p.TermId}&section={p.SectionId}&subject={p.SubjectId}")" Icon="@Icons.Material.Outlined.EditNote">
+                                <b>@p.SubjectName</b> · @p.SectionLabel
+                                <div class="muted" style="font-size:.8rem">@p.TermName · @p.Entered of @p.Students entered</div>
+                            </MudListItem>
+                        }
+                    </MudList>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+else
+{
+    <MudPaper Class="pa-6">
+        <MudText Typo="Typo.h6">Welcome to SchoolMS</MudText>
+        <MudText Class="muted">Use the menu on the left to get started.</MudText>
+    </MudPaper>
+}
+
+@code {
+    private bool _loading = true;
+    private AdminDashboard? _admin;
+    private AccountantDashboard? _accounts;
+    private TeacherDashboard? _teacher;
+
+    private string Subtitle => $"{CurrentSchool.School?.Name} · {Clock.Today:dddd, d MMMM yyyy}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        switch (Dashboard.KindForUser())
+        {
+            case DashboardKind.Admin: _admin = await Ui.RunAsync(() => Dashboard.AdminAsync()); break;
+            case DashboardKind.Accountant: _accounts = await Ui.RunAsync(() => Dashboard.AccountantAsync()); break;
+            case DashboardKind.Teacher: _teacher = await Ui.RunAsync(() => Dashboard.TeacherAsync()); break;
+        }
+        _loading = false;
+    }
+
+    private static string AttendanceValue(TodayAttendance a) => a.Kind switch
+    {
+        DayKind.Holiday => "Holiday",
+        DayKind.WeeklyOff => "Off day",
+        _ => a.Counts.Percent is { } p ? $"{p:0.#}%" : "Not marked",
+    };
+
+    private static string AttendanceHint(TodayAttendance a) => a.Kind switch
+    {
+        DayKind.Holiday => a.HolidayTitle ?? "",
+        DayKind.WeeklyOff => "Weekly off",
+        _ => $"{a.Counts.Absent} absent · {a.Counts.Leave} on leave · {a.Counts.Late} late",
+    };
+
+    private static string MovementText(AdminDashboard a) => a.AdmissionsThisMonth == 0 && a.WithdrawalsThisMonth == 0
+        ? "No admissions or withdrawals this month"
+        : $"{a.AdmissionsThisMonth} admitted · {a.WithdrawalsThisMonth} withdrawn this month";
+
+    private static string RecoveryText(FeeOverview f) => f.RecoveryPercent is { } p ? $"{p:0.#}% recovered" : "no vouchers issued";
+
+    private static string StaffText(AdminDashboard a) => a.StaffMarked ? $"Staff present: {a.StaffPresent} of {a.StaffOnRoll}" : $"Staff attendance not marked ({a.StaffOnRoll} on roll)";
+}

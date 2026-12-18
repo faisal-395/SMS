@@ -1,12 +1,12 @@
-<MudPaper Class="pa-4 stat-card" Style="height:100%">
-    <div class="d-flex align-center gap-3">
-        <MudAvatar Color="Color" Variant="Variant.Outlined" Rounded><MudIcon Icon="@Icon" /></MudAvatar>
-        <div>
-            <div class="muted">@Label</div>
-            <div class="stat-value">@Value</div>
-            @if (Hint is not null) { <div class="muted" style="font-size:.8rem">@Hint</div> }
-        </div>
-    </div>
+<MudPaper Class="@($"pa-4 stat-card {(Href is null ? "" : "clickable")}")" Style="height:100%">
+    @if (Href is not null)
+    {
+        <a href="@Href" class="stat-link">@Body</a>
+    }
+    else
+    {
+        @Body
+    }
 </MudPaper>
 
 @code {
@@ -15,4 +15,15 @@
     [Parameter] public string Icon { get; set; } = Icons.Material.Outlined.Info;
     [Parameter] public Color Color { get; set; } = Color.Primary;
     [Parameter] public string? Hint { get; set; }
+    /// <summary>Optional link: the whole card opens the related page.</summary>
+    [Parameter] public string? Href { get; set; }
+
+    private RenderFragment Body => @<div class="d-flex align-center gap-3">
+        <MudAvatar Color="Color" Variant="Variant.Outlined" Rounded><MudIcon Icon="@Icon" /></MudAvatar>
+        <div>
+            <div class="muted">@Label</div>
+            <div class="stat-value">@Value</div>
+            @if (Hint is not null) { <div class="muted" style="font-size:.8rem">@Hint</div> }
+        </div>
+    </div>;
 }

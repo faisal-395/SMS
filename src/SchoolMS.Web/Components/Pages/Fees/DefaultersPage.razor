@@ -54,7 +54,7 @@
     private bool _loading;
     private HashSet<DefaulterRow> _selected = [];
 
-    private string ExcelUrl => $"/fees/reports/defaulters.xlsx?classId={_classId}&sectionId={_sectionId}&minMonths={_minMonths}";
+    private string ExcelUrl => QueryUrl.Build("/fees/reports/defaulters.xlsx", ("classId", _classId), ("sectionId", _sectionId), ("minMonths", _minMonths));
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

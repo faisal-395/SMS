@@ -8,6 +8,7 @@ using SchoolMS.Application.Fees;
 using SchoolMS.Application.Staffing;
 using SchoolMS.Application.Students;
 using SchoolMS.Infrastructure.Excel;
+using SchoolMS.Application.Dashboard;
 using SchoolMS.Infrastructure.Pdf;
 using SchoolMS.Infrastructure.Services;
 
@@ -42,10 +43,12 @@ public static class Services
     public static FeeCollectionService Collection(TestFactory f) => new(f, f.User, new SequenceGenerator(f.CurrentSchool), f.Clock, new PaymentValidator());
     public static FeeReportService FeeReports(TestFactory f) => new(f, f.User, new ExcelService(), f.Clock);
     public static FeeBalanceProvider Balance(TestFactory f) => new(f);
+    public static DashboardService Dashboard(TestFactory f) => new(f, f.User, f.Clock, Scope(f), FeeReports(f));
+    public static SearchService Search(TestFactory f) => new(f, f.User, Scope(f));
 
     public static AttendanceService Attendance(TestFactory f) => new(f, f.User, f.CurrentSchool, Scope(f), f.Clock);
     public static AttendanceSetupService AttendanceSetup(TestFactory f) => new(f, f.User, new HolidayValidator(), new AttendanceSettingsValidator());
-    public static AttendanceReportService AttendanceReports(TestFactory f) => new(f, f.User, Scope(f), f.Clock, f.CurrentSchool, Paths, new PdfRenderer());
+    public static AttendanceReportService AttendanceReports(TestFactory f) => new(f, f.User, Scope(f), f.Clock, f.CurrentSchool, Paths, new PdfRenderer(), new ExcelService());
     public static SmsService Sms(TestFactory f, params ISmsGateway[] gateways) =>
         new(f, f.User, f.CurrentSchool, f.Clock, FeeReports(f), gateways, new SmsTemplateValidator(), new SmsSettingsValidator());
     public static SmsDispatcher Dispatcher(TestFactory f, params ISmsGateway[] gateways) => new(f, gateways, f.Clock);
@@ -55,7 +58,7 @@ public static class Services
     public static ResultService Results(TestFactory f) => new(f, f.User, Scope(f), new ExcelService(), f.CurrentSchool, Paths, new PdfRenderer(), f.Clock);
     public static PromotionService PromotionWithResults(TestFactory f) => new(f, f.User, new ResultPromotionProvider(f));
 
-    public static StaffAttendanceService StaffAttendance(TestFactory f) => new(f, f.User, f.Clock);
+    public static StaffAttendanceService StaffAttendance(TestFactory f) => new(f, f.User, f.Clock, new ExcelService());
     public static PayrollSetupService PayrollSetup(TestFactory f) => new(f, f.User, new SalaryComponentValidator(), new PayrollSettingsValidator());
     public static PayrollService Payroll(TestFactory f) => new(f, f.User, f.Clock, f.CurrentSchool, Paths, new PdfRenderer(), new ExcelService());
 

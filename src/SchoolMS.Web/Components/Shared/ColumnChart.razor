@@ -1,0 +1,81 @@
+@* Vertical columns, one or more series grouped per category. Hover a column group for exact values; "Table" shows the data. *@
+
+<div class="chart">
+    <div class="chart-head">
+        @if (Series.Count > 1)
+        {
+            <div class="chart-legend">
+                @for (var i = 0; i < Series.Count; i++)
+                {
+                    <span><i style="background:@ChartPalette.Series(i, Dark)"></i>@Series[i].Name</span>
+                }
+            </div>
+        }
+        <MudSpacer />
+        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _table = !_table)" Class="chart-toggle">@(_table ? "Chart" : "Table")</MudButton>
+    </div>
+    @if (_table)
+    {
+        <MudSimpleTable Dense Elevation="0">
+            <thead><tr><th></th>@foreach (var s in Series) { <th class="text-right">@s.Name</th> }</tr></thead>
+            <tbody>
+                @for (var c = 0; c < Categories.Count; c++)
+                {
+                    var ci = c;
+                    <tr><td>@Categories[ci]</td>@foreach (var s in Series) { <td class="text-right">@Format(s.Values[ci])</td> }</tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+    else
+    {
+        <div class="col-chart" style="height:@(Height)px">
+            <div class="col-axis">
+                @for (var t = Ticks; t >= 0; t--)
+                {
+                    <div class="tick" style="bottom:@((100.0 * t / Ticks).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"><span>@ChartPalette.Compact(Max * t / Ticks)</span></div>
+                }
+            </div>
+            <div class="col-plot">
+                @for (var c = 0; c < Categories.Count; c++)
+                {
+                    var ci = c;
+                    <div class="col-group" tabindex="0">
+                        <div class="col-bars">
+                            @for (var s = 0; s < Series.Count; s++)
+                            {
+                                var v = Series[s].Values[ci];
+                                <div class="col-bar" style="height:@Pct(v);background:@ChartPalette.Series(s, Dark)"></div>
+                            }
+                        </div>
+                        <div class="col-label">@Categories[ci]</div>
+                        <div class="chart-tip">
+                            <b>@Categories[ci]</b>
+                            @for (var s = 0; s < Series.Count; s++)
+                            {
+                                <div><i style="background:@ChartPalette.Series(s, Dark)"></i>@Series[s].Name <b class="ml-2">@Format(Series[s].Values[ci])</b></div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    public sealed record ChartSeries(string Name, IReadOnlyList<decimal> Values);
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Categories { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+    [Parameter] public Func<decimal, string> Format { get; set; } = v => v.ToString("#,0");
+    [Parameter] public int Height { get; set; } = 220;
+    [CascadingParameter(Name = "DarkMode")] public bool Dark { get; set; }
+
+    private const int Ticks = 4;
+    private bool _table;
+
+    private decimal Max => ChartPalette.NiceMax(Series.SelectMany(s => s.Values).DefaultIfEmpty(0).Max());
+
+    private string Pct(decimal v) => v <= 0 ? "0" : (100m * v / Max).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}

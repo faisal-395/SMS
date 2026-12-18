@@ -1,0 +1,57 @@
+@page "/reports"
+@attribute [Authorize]
+@using SchoolMS.Web.Components.Pages.Reports
+
+<PageTitle>Reports · SchoolMS</PageTitle>
+<PageHeader Title="Reports" Subtitle="Every report in one place. Open one to filter it, then print or export." Icon="@Icons.Material.Outlined.Assessment">
+    <MudTextField @bind-Value="_filter" Immediate Placeholder="Find a report" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="min-width:240px" />
+</PageHeader>
+
+@if (Visible.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Assessment" Title="No reports found" Text="@(_items.Count == 0 ? "Your account has no report permissions." : "Try another word.")" />
+}
+@foreach (var group in Visible.GroupBy(r => r.Group))
+{
+    <MudText Typo="Typo.overline" Class="d-block mt-2 mb-1 muted">@group.Key</MudText>
+    <MudGrid Spacing="2" Class="mb-3">
+        @foreach (var r in group)
+        {
+            <MudItem xs="12" sm="6" lg="4">
+                <MudPaper Class="pa-4 stat-card clickable report-card" Style="height:100%">
+                    <a href="@r.Href" class="stat-link d-flex gap-3">
+                        <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Rounded><MudIcon Icon="@r.Icon" /></MudAvatar>
+                        <div class="flex-grow-1">
+                            <MudText Typo="Typo.subtitle1"><b>@r.Title</b></MudText>
+                            <MudText Typo="Typo.body2" Class="muted">@r.Description</MudText>
+                            <div class="d-flex gap-1 mt-2">
+                                @if (r.Exports.HasFlag(ReportExports.Pdf)) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.PictureAsPdf">PDF</MudChip> }
+                                @if (r.Exports.HasFlag(ReportExports.Excel)) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.GridOn">Excel</MudChip> }
+                                @if (r.Exports.HasFlag(ReportExports.Print)) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Print">Print</MudChip> }
+                            </div>
+                        </div>
+                    </a>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private List<ReportItem> _items = [];
+    private string? _filter;
+
+    private List<ReportItem> Visible => string.IsNullOrWhiteSpace(_filter)
+        ? _items
+        : _items.Where(r => $"{r.Title} {r.Description} {r.Group}".Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthState is null) return;
+        var user = (await AuthState).User;
+        _items = ReportCatalog.All.Where(r => user.HasClaim(Permissions.ClaimType, r.Permission)).ToList();
+    }
+}

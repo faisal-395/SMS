@@ -1,0 +1,71 @@
+@* Horizontal bars, each split into stacked segments (e.g. boys / girls), with the total at the end. *@
+
+<div class="chart">
+    <div class="chart-head">
+        <div class="chart-legend">
+            @for (var i = 0; i < SeriesNames.Count; i++)
+            {
+                <span><i style="background:@ChartPalette.Series(i, Dark)"></i>@SeriesNames[i]</span>
+            }
+        </div>
+        <MudSpacer />
+        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _table = !_table)" Class="chart-toggle">@(_table ? "Chart" : "Table")</MudButton>
+    </div>
+    @if (_table)
+    {
+        <MudSimpleTable Dense Elevation="0">
+            <thead><tr><th></th>@foreach (var n in SeriesNames) { <th class="text-right">@n</th> }<th class="text-right">Total</th></tr></thead>
+            <tbody>
+                @foreach (var r in Rows)
+                {
+                    <tr><td>@r.Label</td>@foreach (var v in r.Values) { <td class="text-right">@v</td> }<td class="text-right"><b>@r.Values.Sum()</b></td></tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+    else
+    {
+        <div class="hbar-chart">
+            @foreach (var r in Rows)
+            {
+                var total = r.Values.Sum();
+                <div class="hbar-row" tabindex="0">
+                    <div class="hbar-label text-truncate">@r.Label</div>
+                    <div class="hbar-track">
+                        <div class="hbar-fill" style="width:@Pct(total)">
+                            @for (var i = 0; i < r.Values.Count; i++)
+                            {
+                                if (r.Values[i] > 0)
+                                {
+                                    <div class="hbar-seg" style="flex:@r.Values[i];background:@ChartPalette.Series(i, Dark)"></div>
+                                }
+                            }
+                        </div>
+                        <span class="hbar-total">@total</span>
+                    </div>
+                    <div class="chart-tip">
+                        <b>@r.Label</b>
+                        @for (var i = 0; i < r.Values.Count; i++)
+                        {
+                            <div><i style="background:@ChartPalette.Series(i, Dark)"></i>@SeriesNames[i] <b class="ml-2">@r.Values[i]</b></div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    public sealed record BarRow(string Label, IReadOnlyList<int> Values);
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> SeriesNames { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<BarRow> Rows { get; set; } = [];
+    [CascadingParameter(Name = "DarkMode")] public bool Dark { get; set; }
+
+    private bool _table;
+    private int Max => Math.Max(1, Rows.Select(r => r.Values.Sum()).DefaultIfEmpty(0).Max());
+
+    // Leave room for the total label at the end of the longest bar.
+    private string Pct(int v) => (88.0 * v / Max).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}

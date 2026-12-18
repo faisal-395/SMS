@@ -41,3 +41,12 @@ document.addEventListener('keydown', e => {
         target.select();
     }
 });
+
+// "/" focuses the global search (unless typing in a field already).
+document.addEventListener('keydown', e => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+    const box = document.getElementById('global-search');
+    if (box) { e.preventDefault(); box.focus(); }
+});

@@ -157,12 +157,12 @@ Entities: `Staff`, `StaffAttendance`, `SalaryComponent`, `SalarySlip`.
 
 ## Phase 7 — Dashboard & reports
 
-- [ ] **Dashboard** (role-based):
+- [x] **Dashboard** (role-based):
   - Admin/Principal: total students (by class), today's attendance %, this month's fee billed / collected / outstanding, a recent admissions and withdrawals count, defaulter count.
   - Accountant: today's collection, month collection, top defaulters.
   - Teacher: their sections, today's attendance status, pending marks entry.
-- [ ] Reports hub page listing every report, with filters and PDF/Excel export.
-- [ ] Global search (student by name or admission no; voucher by number).
+- [x] Reports hub page listing every report, with filters and PDF/Excel export.
+- [x] Global search (student by name or admission no; voucher by number).
 
 **Done when:** each role lands on a useful dashboard and every report exports correctly.
 

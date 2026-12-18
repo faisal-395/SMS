@@ -70,7 +70,7 @@
     private IReadOnlyList<string> _collectors = [];
     private CollectionReport? _report;
 
-    private string ExcelUrl => $"/fees/reports/collection.xlsx?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}&by={Uri.EscapeDataString(_by ?? "")}&method={_method}";
+    private string ExcelUrl => QueryUrl.Build("/fees/reports/collection.xlsx", ("from", _from), ("to", _to), ("by", _by), ("method", _method));
 
     protected override async Task OnInitializedAsync()
     {

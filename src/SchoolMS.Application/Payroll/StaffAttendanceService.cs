@@ -9,7 +9,7 @@ using SchoolMS.Domain.Payroll;
 namespace SchoolMS.Application.Payroll;
 
 /// <summary>Daily staff attendance (same statuses and holiday rules as students) and the monthly register.</summary>
-public sealed class StaffAttendanceService(IAppDbContextFactory dbFactory, ICurrentUser user, IClock clock)
+public sealed class StaffAttendanceService(IAppDbContextFactory dbFactory, ICurrentUser user, IClock clock, IExcelService excel)
 {
     public async Task<StaffAttendanceSheet> SheetAsync(DateOnly date, CancellationToken ct = default)
     {
@@ -95,5 +95,21 @@ public sealed class StaffAttendanceService(IAppDbContextFactory dbFactory, ICurr
             return new StaffRegisterRow(s.Id, s.EmployeeNo, s.FullName, s.Designation, cells, AttendanceCounts.From(mine.Values));
         }).ToList();
         return new StaffRegister(month, days, rows);
+    }
+
+    public async Task<byte[]> RegisterExcelAsync(DateOnly month, CancellationToken ct = default)
+    {
+        var r = await RegisterAsync(month, ct);
+        var headers = new List<string> { "Emp. no", "Name", "Designation" };
+        headers.AddRange(r.Days.Select(d => d.Date.Day.ToString()));
+        headers.AddRange(["P", "A", "L", "Lv"]);
+        var rows = r.Rows.Select(x =>
+        {
+            var row = new List<object?> { x.EmployeeNo, x.Name, x.Designation };
+            row.AddRange(x.Cells.Select((c, i) => (object?)(c is { } s ? AttendanceRules.Code(s) : r.Days[i].Kind == DayKind.School ? null : "-")));
+            row.AddRange([x.Counts.Present, x.Counts.Absent, x.Counts.Late, x.Counts.Leave]);
+            return (IReadOnlyList<object?>)row;
+        });
+        return excel.Write(new ExcelSheet("Staff register", headers, rows, Title: $"Staff attendance register {r.Month:MMMM yyyy}"));
     }
 }

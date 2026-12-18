@@ -7,6 +7,7 @@
 @inject NavigationManager Nav
 
 <PageHeader Title="Attendance %" Subtitle="Each student's attendance over a period. Use the filter to find students below a threshold." Icon="@Icons.Material.Outlined.Percent">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
 </PageHeader>
 
@@ -71,6 +72,7 @@
     private bool _ready, _loading;
     private DateOnly _from, _to;
     private decimal? _below;
+    private string ExcelUrl => QueryUrl.Build("/attendance/percent.xlsx", ("from", _from), ("to", _to), ("classId", _classId), ("sectionId", _sectionId), ("below", _below));
     private string? _preset = "month", _search;
     private IReadOnlyList<PercentRow> _rows = [];
     [Inject] private SchoolMS.Application.Academics.SessionService Sessions { get; set; } = default!;

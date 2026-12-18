@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SchoolMS.Application.Security;
 using SchoolMS.Application.Students;
+using SchoolMS.Domain.Students;
 
 namespace SchoolMS.Web.Infrastructure;
 
@@ -38,6 +39,11 @@ public static class StudentEndpoints
         g.MapGet("/import-template.xlsx", async (StudentImportService import, CancellationToken ct) =>
             Results.File(await import.BuildTemplateAsync(ct), ExcelType, "SchoolMS-student-import-template.xlsx"))
             .RequireAuthorization(Permissions.Students.Import);
+
+        // Same filters as the Students page.
+        g.MapGet("/export.xlsx", async (StudentImportService import, [FromQuery] Guid? classId, [FromQuery] Guid? sectionId,
+            [FromQuery] StudentStatus? status, [FromQuery] string? search, CancellationToken ct) =>
+            Results.File(await import.ExportAsync(new StudentFilter(null, classId, sectionId, status, search), ct), ExcelType, "students.xlsx"));
 
         return app;
     }

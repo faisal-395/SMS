@@ -1,0 +1,10 @@
+@using SchoolMS.Application.Dashboard
+
+<ColumnChart Categories="@Trend.Select(m => m.Month.ToString("MMM yy")).ToList()"
+             Series="@([new ColumnChart.ChartSeries("Billed", Trend.Select(m => m.Billed).ToList()),
+                       new ColumnChart.ChartSeries("Collected", Trend.Select(m => m.Collected).ToList())])"
+             Format="Money.Format" />
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MonthFee> Trend { get; set; } = [];
+}
