@@ -119,6 +119,7 @@ public static class RolePermissions
             Permissions.Attendance.Mark,
             Permissions.Attendance.Reports,
             Permissions.Exams.EnterMarks,
+            Permissions.Exams.Results,
         ],
     };
 }

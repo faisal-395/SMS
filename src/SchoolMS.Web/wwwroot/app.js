@@ -21,3 +21,23 @@ window.schoolms = {
 document.addEventListener('click', e => {
     if (e.target instanceof Element && e.target.closest('[data-print]')) window.print();
 });
+
+// Marks entry: Enter (or arrow down/up) moves to the next/previous student's box.
+document.addEventListener('keydown', e => {
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement) || !input.classList.contains('mark-input')) return;
+    let target = null;
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        target = document.getElementById(input.dataset.next);
+    } else if (e.key === 'ArrowUp') {
+        const n = parseInt(input.id.substring(3), 10);
+        target = document.getElementById('mk-' + (n - 1));
+    }
+    if (!target && e.key === 'Enter') { input.blur(); }
+    if (target) {
+        e.preventDefault();
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        target.focus();
+        target.select();
+    }
+});

@@ -1,6 +1,114 @@
-@* Filled in by a later phase. *@
-<MudText Class="muted">Results will appear here.</MudText>
+@using SchoolMS.Application.Exams
+@using SchoolMS.Web.Components.Pages.Exams
+@inject ResultService Results
+@inject ICurrentUser User
+@inject UiHelper Ui
+
+@if (!User.HasPermission(Permissions.Exams.Results))
+{
+    <MudText Class="muted">You do not have access to results.</MudText>
+}
+else if (!_loaded)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (_terms.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Grading" Title="No exams yet" Text="@($"No exams have been set up in {(_session == "" ? "this session" : _session)}.")" />
+}
+else
+{
+    <MudGrid Spacing="2" Class="mb-3">
+        @foreach (var term in _terms)
+        {
+            var t = term;
+            var r = t.Result;
+            <MudItem xs="6" md="3">
+                <MudPaper Class="@($"pa-3 term-tile {(t.TermId == _selected ? "selected" : "")}")" @onclick="@(() => _selected = t.TermId)" Style="cursor:pointer">
+                    <div class="d-flex align-center">
+                        <MudText Typo="Typo.subtitle2">@t.TermName</MudText>
+                        <MudSpacer />
+                        @if (!t.IsPublished) { <MudTooltip Text="Not published yet"><MudIcon Icon="@Icons.Material.Outlined.HourglassTop" Size="Size.Small" Class="muted" /></MudTooltip> }
+                    </div>
+                    @if (r is null)
+                    {
+                        <MudText Typo="Typo.h5" Class="muted">—</MudText>
+                        <MudText Typo="Typo.caption" Class="muted">No marks yet</MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.h5" Color="@ExamUi.PercentColor(r.Percent)"><b>@ExamUi.Percent(r.Percent)</b> <span style="font-size:1rem">@r.Grade</span></MudText>
+                        <MudText Typo="Typo.caption">
+                            <MudText Inline Typo="Typo.caption" Color="@ExamUi.StatusColor(r.Status)">@ExamUi.StatusText(r.Status)</MudText>
+                            @if (r.SectionPosition is { } p) { <span class="muted"> · @ExamUi.Position(p) in section</span> }
+                        </MudText>
+                    }
+                </MudPaper>
+            </MudItem>
+        }
+        @if (_annual is { } a)
+        {
+            <MudItem xs="6" md="3">
+                <MudPaper Class="pa-3 term-tile annual" Outlined>
+                    <MudText Typo="Typo.subtitle2">Annual (weighted)</MudText>
+                    <MudText Typo="Typo.h5" Color="@ExamUi.PercentColor(a.Percent)"><b>@ExamUi.Percent(a.Percent)</b> <span style="font-size:1rem">@a.Grade</span></MudText>
+                    @if (a.Status == ResultStatus.Incomplete)
+                    {
+                        <MudText Typo="Typo.caption" Class="muted">Ready once every weighted term is marked</MudText>
+                    }
+                    else
+                    {
+                    <MudText Typo="Typo.caption">
+                        <MudText Inline Typo="Typo.caption" Color="@ExamUi.StatusColor(a.Status)">@ExamUi.StatusText(a.Status)</MudText>
+                        @if (a.SectionPosition is { } p) { <span class="muted"> · @ExamUi.Position(p) in section</span> }
+                    </MudText>
+                    }
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+
+    @if (_terms.FirstOrDefault(t => t.TermId == _selected) is { Result: { } res } sel)
+    {
+        <div class="d-flex align-center mb-2">
+            <MudText Typo="Typo.subtitle1"><b>@sel.TermName</b> · @res.SectionLabel</MudText>
+            <MudSpacer />
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Target="_blank"
+                       Href="@($"/exams/result-cards.pdf?termId={sel.TermId}&sessionId={Guid.Empty}&sectionId={res.SectionId}&ids={StudentId}")">Result card</MudButton>
+        </div>
+        <MudSimpleTable Dense Elevation="0" Bordered>
+            <thead><tr><th>Subject</th><th class="text-right">Marks</th><th class="text-right">Total</th><th class="text-right">%</th><th>Grade</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var s in res.Subjects)
+                {
+                    <tr class="@ExamUi.MarkCss(s)">
+                        <td>@s.SubjectName</td>
+                        <td class="text-right">@(s.IsAbsent ? "Absent" : ExamUi.Number(s.Obtained))</td>
+                        <td class="text-right">@ExamUi.Number(s.Total)</td>
+                        <td class="text-right">@ExamUi.Percent(s.Percent)</td>
+                        <td>@s.Grade</td>
+                        <td>@if (s.IsEntered) { <MudText Typo="Typo.caption" Color="@(s.Passed ? Color.Success : Color.Error)">@(s.Passed ? "Pass" : "Fail")</MudText> }</td>
+                    </tr>
+                }
+                <tr><td><b>Total</b></td><td class="text-right"><b>@ExamUi.Number(res.Obtained)</b></td><td class="text-right"><b>@ExamUi.Number(res.Total)</b></td><td class="text-right"><b>@ExamUi.Percent(res.Percent)</b></td><td><b>@res.Grade</b></td><td></td></tr>
+            </tbody>
+        </MudSimpleTable>
+    }
+}
 
 @code {
     [Parameter] public Guid StudentId { get; set; }
+    private IReadOnlyList<StudentTermSummary> _terms = [];
+    private StudentResult? _annual;
+    private string _session = "";
+    private Guid? _selected;
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!User.HasPermission(Permissions.Exams.Results)) return;
+        await Ui.RunAsync(async () => (_session, _terms, _annual) = await Results.StudentSummaryAsync(StudentId));
+        _selected = _terms.LastOrDefault(t => t.Result is not null)?.TermId;
+        _loaded = true;
+    }
 }

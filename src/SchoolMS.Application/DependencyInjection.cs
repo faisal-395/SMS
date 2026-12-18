@@ -1,6 +1,5 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using SchoolMS.Application.Abstractions;
 using SchoolMS.Application.Setup;
 
@@ -39,7 +38,10 @@ public static class DependencyInjection
         services.AddScoped<Attendance.AttendanceReportService>();
         services.AddScoped<Messaging.SmsService>();
         services.AddScoped<Messaging.SmsDispatcher>();
-        services.TryAddScoped<Students.IPromotionResultProvider, Students.NoResultProvider>();
+        services.AddScoped<Exams.ExamSetupService>();
+        services.AddScoped<Exams.MarksService>();
+        services.AddScoped<Exams.ResultService>();
+        services.AddScoped<Students.IPromotionResultProvider, Exams.ResultPromotionProvider>();
         return services;
     }
 }

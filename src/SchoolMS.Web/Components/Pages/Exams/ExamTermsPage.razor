@@ -1,0 +1,175 @@
+@page "/exams"
+@attribute [Authorize(Policy = Permissions.Exams.Setup)]
+@inject ExamSetupService Setup
+@inject LookupService Lookups
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+
+<PageTitle>Exams · SchoolMS</PageTitle>
+<PageHeader Title="Exam terms" Subtitle="Create the session's exams, set their weightage, define papers, then publish results." Icon="@Icons.Material.Outlined.Quiz">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Tune" Href="/exams/settings">Grades & pass rules</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))" Disabled="@(_sessionId is null)">New exam</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 align-center flex-wrap">
+    <MudSelect T="Guid?" Label="Session" Value="_sessionId" ValueChanged="SessionChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px">
+        @foreach (var s in _sessions) { <MudSelectItem T="Guid?" Value="@s.Id">@s.Name</MudSelectItem> }
+    </MudSelect>
+    <MudSpacer />
+    @if (_terms.Count > 0)
+    {
+        <div style="min-width:240px">
+            <div class="d-flex justify-space-between"><MudText Typo="Typo.caption" Class="muted">Annual weightage</MudText><MudText Typo="Typo.caption"><b>@TotalWeight.ToString("0.##")% of 100%</b></MudText></div>
+            <MudProgressLinear Value="@((double)Math.Min(TotalWeight, 100))" Color="@(TotalWeight == 100 ? Color.Success : Color.Warning)" Rounded Size="Size.Medium" />
+        </div>
+    }
+</MudPaper>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (_terms.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Quiz" Title="No exams yet" Text="Most schools hold a first term, a mid term and a final term. Add them in one click, or create your own.">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AutoAwesome" OnClick="AddStandardAsync" Class="mt-3">
+            Add First (20%), Mid (30%) and Final (50%) terms
+        </MudButton>
+    </EmptyState>
+}
+else
+{
+    @if (TotalWeight is > 0 and < 100)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense Class="mb-2">Weightages add up to @TotalWeight.ToString("0.##")%. The annual result is scaled to the weighted terms, so this still works, but most schools use 100%.</MudAlert>
+    }
+    <MudGrid Spacing="3">
+        @foreach (var term in _terms)
+        {
+            var t = term;
+            <MudItem xs="12" sm="6" lg="4">
+                <MudCard Elevation="1" Class="@(t.IsPublished ? "term-card published" : "term-card")">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudAvatar Color="@(t.IsPublished ? Color.Success : Color.Primary)" Variant="Variant.Outlined">@t.DisplayOrder</MudAvatar>
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">@t.Name</MudText>
+                            <MudText Typo="Typo.body2" Class="muted">
+                                @(t.Weightage > 0 ? $"{t.Weightage:0.##}% of annual" : "Not counted in annual")
+                                @if (t.StartDate is { } f) { <span> · @f.ToString("dd MMM")@(t.EndDate is { } e ? $" – {e:dd MMM yyyy}" : "")</span> }
+                            </MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                <MudMenuItem Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(t))">Edit</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Outlined.Delete" IconColor="Color.Error" OnClick="@(() => DeleteAsync(t))" Disabled="@(t.MarksEntered > 0)">Delete</MudMenuItem>
+                            </MudMenu>
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent Class="pt-0">
+                        <div class="d-flex gap-2 flex-wrap mb-2">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Icon="@Icons.Material.Outlined.Description">@t.Papers paper(s)</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Icon="@Icons.Material.Outlined.EditNote">@t.MarksEntered marks entered</MudChip>
+                        </div>
+                        @if (t.IsPublished)
+                        {
+                            <MudAlert Severity="Severity.Success" Dense Variant="Variant.Text" Icon="@Icons.Material.Outlined.Lock">
+                                Published@(t.PublishedAt is { } at ? $" {Clock.ToLocal(at):dd MMM yyyy}" : "")@(t.PublishedBy is null ? "" : $" by {t.PublishedBy}"). Marks are locked.
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Class="muted">Draft: teachers can enter and change marks.</MudText>
+                        }
+                    </MudCardContent>
+                    <MudCardActions Class="px-4 pb-3 gap-2 flex-wrap">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Description" Href="@($"/exams/papers?term={t.Id}")">Papers</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Leaderboard" Href="@($"/exams/results?term={t.Id}")">Results</MudButton>
+                        <MudSpacer />
+                        @if (User.HasPermission(Permissions.Exams.Publish))
+                        {
+                            @if (t.IsPublished)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Outlined.LockOpen" OnClick="@(() => PublishAsync(t, false))">Unpublish</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.Publish" OnClick="@(() => PublishAsync(t, true))" Disabled="@(t.Papers == 0)">Publish</MudButton>
+                            }
+                        }
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private IReadOnlyList<LookupItem> _sessions = [];
+    private IReadOnlyList<ExamTermRow> _terms = [];
+    private Guid? _sessionId;
+    private bool _loading = true;
+
+    private decimal TotalWeight => _terms.Sum(t => t.Weightage);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessions = await Lookups.SessionsAsync();
+        _sessionId = await Lookups.ActiveSessionIdAsync();
+        await LoadAsync();
+    }
+
+    private async Task SessionChangedAsync(Guid? id)
+    {
+        _sessionId = id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _terms = _sessionId is { } s ? await Setup.TermsAsync(s) : [];
+        _loading = false;
+    }
+
+    private async Task EditAsync(ExamTermRow? t)
+    {
+        if (_sessionId is not { } sid) return;
+        var model = t is null
+            ? new ExamTermModel { SessionId = sid, Weightage = Math.Max(0, 100 - TotalWeight) }
+            : new ExamTermModel { Id = t.Id, SessionId = t.SessionId, Name = t.Name, Weightage = t.Weightage, StartDate = t.StartDate, EndDate = t.EndDate };
+        var other = _terms.Where(x => x.Id != t?.Id).Sum(x => x.Weightage);
+        if (await Dialogs.OpenAsync<ExamTermDialog>(t is null ? "New exam" : "Edit exam",
+                new() { { x => x.Model, model }, { x => x.OtherWeight, other } }, DialogExtensions.Small))
+            await LoadAsync();
+    }
+
+    private async Task AddStandardAsync()
+    {
+        if (_sessionId is not { } sid) return;
+        var ok = await Ui.RunAsync(async () =>
+        {
+            foreach (var (name, weight) in ExamSetupService.StandardTerms)
+                await Setup.SaveTermAsync(new ExamTermModel { SessionId = sid, Name = name, Weightage = weight });
+        }, "Three exam terms added. Next, set up the papers for each class.");
+        if (ok) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ExamTermRow t)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete exam", $"Delete {t.Name} and its papers?", "Delete", danger: true)) return;
+        if (await Ui.RunAsync(() => Setup.DeleteTermAsync(t.Id), "Exam deleted.")) await LoadAsync();
+    }
+
+    private async Task PublishAsync(ExamTermRow t, bool publish)
+    {
+        var msg = publish
+            ? $"Publishing {t.Name} locks all its marks. Result cards will no longer say \"provisional\". Continue?"
+            : $"Unpublishing {t.Name} lets teachers change marks again. Continue?";
+        if (!await Dialogs.ConfirmAsync(publish ? "Publish results" : "Unpublish results", msg, publish ? "Publish" : "Unpublish", danger: !publish)) return;
+        if (await Ui.RunAsync(() => Setup.SetPublishedAsync(t.Id, publish), publish ? $"{t.Name} published." : $"{t.Name} unpublished.")) await LoadAsync();
+    }
+}

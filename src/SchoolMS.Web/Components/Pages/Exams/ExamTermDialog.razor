@@ -1,0 +1,49 @@
+@inject ExamSetupService Setup
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<ExamTermModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="Validator.ForMud()">
+            <MudTextField @bind-Value="Model.Name" For="() => Model.Name" Label="Exam name" Placeholder="e.g. Mid Term" Variant="Variant.Outlined" AutoFocus Class="mb-3" />
+            <MudNumericField @bind-Value="Model.Weightage" For="() => Model.Weightage" Label="Weightage in annual result" Adornment="Adornment.End" AdornmentText="%"
+                             Min="0" Max="100" Variant="Variant.Outlined" Class="mb-1"
+                             HelperText="@($"Other terms already use {OtherWeight:0.##}%. Use 0 for tests that do not count towards the annual result.")" />
+            <div class="d-flex gap-3 mt-3">
+                <DateField @bind-Value="Model.StartDate" Label="From (optional)" />
+                <DateField @bind-Value="Model.EndDate" Label="To (optional)" Min="Model.StartDate" />
+            </div>
+            <MudText Typo="Typo.caption" Class="muted">Dates set the attendance period printed on result cards.</MudText>
+        </MudForm>
+        @if (Model.Id is null)
+        {
+            <div class="d-flex flex-wrap gap-1 mt-3">
+                <MudText Typo="Typo.caption" Class="muted mr-1">Quick fill:</MudText>
+                @foreach (var name in Suggestions)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Model.Name = name)">@name</MudChip>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public ExamTermModel Model { get; set; } = default!;
+    [Parameter] public decimal OtherWeight { get; set; }
+    private MudForm _form = default!;
+
+    private static readonly string[] Suggestions = ["First Term", "Mid Term", "Final Term", "Monthly Test", "Send-up", "Pre-board"];
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (await Ui.RunAsync(() => Setup.SaveTermAsync(Model), "Exam saved.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+}

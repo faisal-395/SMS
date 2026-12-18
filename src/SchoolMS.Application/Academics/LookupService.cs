@@ -20,6 +20,14 @@ public sealed class LookupService(IAppDbContextFactory dbFactory)
         return await db.AcademicSessions.AsNoTracking().OrderByDescending(s => s.StartDate).Select(s => new LookupItem(s.Id, s.Name)).ToListAsync(ct);
     }
 
+    /// <summary>The active session, or the latest one when none is marked active.</summary>
+    public async Task<Guid?> ActiveSessionIdAsync(CancellationToken ct = default)
+    {
+        await using var db = dbFactory.Create();
+        return await db.AcademicSessions.AsNoTracking().OrderByDescending(s => s.IsActive).ThenByDescending(s => s.StartDate)
+            .Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+    }
+
     public async Task<IReadOnlyList<LookupItem>> ClassesAsync(CancellationToken ct = default)
     {
         await using var db = dbFactory.Create();

@@ -1,0 +1,146 @@
+@page "/exams/remarks"
+@attribute [Authorize(Policy = Permissions.Exams.EnterMarks)]
+@inject ResultService Results
+@inject MarksService Marks
+@inject LookupService Lookups
+@inject UiHelper Ui
+
+<PageTitle>Result remarks · SchoolMS</PageTitle>
+<PageHeader Title="Result card remarks" Subtitle="The class teacher's comment printed on each student's result card." Icon="@Icons.Material.Outlined.RateReview">
+    @if (_termId is not null && _sectionId is not null)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Leaderboard" Href="@($"/exams/results?term={_termId}&section={_sectionId}")">Section result</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    @if (_ready)
+    {
+        <ExamTermPicker @bind-SessionId="_sessionId" @bind-SessionId:after="SessionChangedAsync" TermId="_termId" Changed="TermChangedAsync" />
+        <SectionPicker @key="_sessionId" @bind-SectionId="_sectionId" @bind-SectionId:after="LoadAsync" Only="_allowed" />
+    }
+</MudPaper>
+
+@if (_termId is null || _sectionId is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.RateReview" Title="Choose an exam and a section" Text="Students and their results appear here." />
+}
+else if (_rows is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (_rows.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.PersonOff" Title="No students" Text="No students are enrolled in this section." />
+}
+else
+{
+    <MudPaper Class="pa-3 mb-3">
+        <div class="d-flex flex-wrap gap-1 align-center">
+            <MudText Typo="Typo.caption" Class="muted mr-1">Click a phrase, then click students' boxes to add it:</MudText>
+            @foreach (var p in Phrases)
+            {
+                var phrase = p;
+                <MudChip T="string" Size="Size.Small" Variant="@(_phrase == phrase ? Variant.Filled : Variant.Outlined)" Color="@(_phrase == phrase ? Color.Primary : Color.Default)"
+                         OnClick="@(() => _phrase = _phrase == phrase ? null : phrase)">@phrase</MudChip>
+            }
+        </div>
+        <MudText Typo="Typo.caption" Class="muted">A blank remark prints the grade's remark (e.g. "Very good") instead.</MudText>
+    </MudPaper>
+    <MudPaper Class="pa-0">
+        <MudSimpleTable Dense Hover Elevation="0">
+            <thead><tr><th style="width:60px">Roll</th><th style="width:220px">Student</th><th style="width:150px">Result</th><th>Remarks</th></tr></thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    var r = row;
+                    <tr @key="r.StudentId">
+                        <td>@r.RollNo</td>
+                        <td><b>@r.Name</b></td>
+                        <td>
+                            @ExamUi.Percent(r.Percent) @if (r.Grade is not null) { <b class="ml-1">@r.Grade</b> }
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@ExamUi.StatusColor(r.Status)">@ExamUi.StatusText(r.Status)</MudChip>
+                        </td>
+                        <td @onclick="@(() => ApplyPhrase(r.StudentId))">
+                            <MudTextField T="string" Value="_text[r.StudentId]" ValueChanged="@(v => { _text[r.StudentId] = v; _dirty = true; })" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          MaxLength="300" Placeholder="e.g. Hardworking; needs to improve handwriting." />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+    <div class="sticky-actions d-flex align-center gap-3 mt-3">
+        @if (_dirty) { <MudText Typo="Typo.body2" Color="Color.Warning">Unsaved changes</MudText> }
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_saving">Save remarks</MudButton>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "term")] public Guid? Term { get; set; }
+    [SupplyParameterFromQuery(Name = "section")] public Guid? Section { get; set; }
+
+    private static readonly string[] Phrases =
+    [
+        "Excellent performance, keep it up.", "Hardworking and well-behaved.", "Good progress this term.", "Can do better with more practice.",
+        "Needs to improve in Mathematics.", "Needs to improve in English.", "Should read more at home.", "Must improve attendance.",
+        "Needs to complete homework regularly.", "Weak performance; parents should meet the class teacher.",
+    ];
+
+    private Guid? _sessionId, _termId, _sectionId;
+    private HashSet<Guid>? _allowed;
+    private IReadOnlyList<RemarkRow>? _rows;
+    private Dictionary<Guid, string?> _text = [];
+    private bool _ready, _dirty, _saving;
+    private string? _phrase;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _termId = Term;
+        _sessionId = await Lookups.ActiveSessionIdAsync();
+        _allowed = _sessionId is { } sid ? await Marks.AllowedSectionsAsync(sid) : [];
+        _sectionId = Section is { } s && (_allowed is null || _allowed.Contains(s)) ? s : _allowed is { Count: 1 } ? _allowed.First() : null;
+        _ready = true;
+    }
+
+    private async Task SessionChangedAsync()
+    {
+        _allowed = _sessionId is { } sid ? await Marks.AllowedSectionsAsync(sid) : [];
+        _sectionId = _allowed is { Count: 1 } ? _allowed.First() : null;
+        await LoadAsync();
+    }
+
+    private async Task TermChangedAsync((Guid? TermId, bool IsAnnual) e)
+    {
+        _termId = e.TermId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _rows = null;
+        _dirty = false;
+        if (_termId is not { } t || _sectionId is not { } s) return;
+        _rows = await Ui.RunAsync(() => Results.RemarksAsync(t, s)) ?? [];
+        _text = _rows.ToDictionary(r => r.StudentId, r => r.Remarks);
+    }
+
+    private void ApplyPhrase(Guid studentId)
+    {
+        if (_phrase is null) return;
+        var current = _text[studentId];
+        if (current?.Contains(_phrase, StringComparison.OrdinalIgnoreCase) == true) return;
+        _text[studentId] = string.IsNullOrWhiteSpace(current) ? _phrase : $"{current.TrimEnd()} {_phrase}";
+        _dirty = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_termId is not { } t || _sectionId is not { } s) return;
+        _saving = true;
+        var ok = await Ui.RunAsync(() => Results.SaveRemarksAsync(t, s, _text), "Remarks saved.");
+        _saving = false;
+        if (ok) await LoadAsync();
+    }
+}

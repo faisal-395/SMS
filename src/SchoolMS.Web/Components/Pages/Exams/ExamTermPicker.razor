@@ -1,0 +1,86 @@
+@* Session + exam term selector. With AllowAnnual, an "Annual result" option (TermId = null) is offered. *@
+@inject LookupService Lookups
+@inject ExamSetupService Setup
+
+<div class="d-flex gap-3 flex-wrap @Class">
+    <MudSelect T="Guid?" Label="Session" Value="SessionId" ValueChanged="SessionChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:120px;max-width:150px">
+        @foreach (var s in _sessions) { <MudSelectItem T="Guid?" Value="@s.Id">@s.Name</MudSelectItem> }
+    </MudSelect>
+    <MudSelect T="string" Label="Exam" Value="Key" ValueChanged="TermChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:170px"
+               Disabled="@(_terms.Count == 0)" HelperText="@(_terms.Count == 0 && _loaded ? "No exam terms in this session" : null)">
+        @foreach (var t in _terms)
+        {
+            <MudSelectItem T="string" Value="@t.Id.ToString()">
+                @t.Name @if (t.IsPublished) { <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Style="vertical-align:middle;font-size:14px" Class="ml-1 muted" /> }
+            </MudSelectItem>
+        }
+        @if (AllowAnnual && _terms.Any(t => t.Weightage > 0))
+        {
+            <MudSelectItem T="string" Value="@Annual">Annual result (weighted)</MudSelectItem>
+        }
+    </MudSelect>
+</div>
+
+@code {
+    private const string Annual = "annual";
+
+    [Parameter] public Guid? SessionId { get; set; }
+    [Parameter] public EventCallback<Guid?> SessionIdChanged { get; set; }
+    [Parameter] public Guid? TermId { get; set; }
+    /// <summary>True when the annual result is chosen.</summary>
+    [Parameter] public bool IsAnnual { get; set; }
+    /// <summary>Raised with (termId, isAnnual) whenever the selection changes.</summary>
+    [Parameter] public EventCallback<(Guid? TermId, bool IsAnnual)> Changed { get; set; }
+    [Parameter] public bool AllowAnnual { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private IReadOnlyList<LookupItem> _sessions = [];
+    private IReadOnlyList<ExamTermRow> _terms = [];
+    private bool _loaded;
+
+    public ExamTermRow? Selected => _terms.FirstOrDefault(t => t.Id == TermId);
+
+    private string? Key => IsAnnual ? Annual : TermId?.ToString();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessions = await Lookups.SessionsAsync();
+        if (SessionId is null)
+        {
+            SessionId = await Lookups.ActiveSessionIdAsync();
+            await SessionIdChanged.InvokeAsync(SessionId);
+        }
+        await LoadTermsAsync(keepSelection: true);
+    }
+
+    private async Task SessionChangedAsync(Guid? id)
+    {
+        SessionId = id;
+        await SessionIdChanged.InvokeAsync(id);
+        await LoadTermsAsync(keepSelection: false);
+    }
+
+    private async Task LoadTermsAsync(bool keepSelection)
+    {
+        _terms = SessionId is { } s ? await Setup.TermsAsync(s) : [];
+        _loaded = true;
+        if (keepSelection && (IsAnnual || _terms.Any(t => t.Id == TermId))) return;
+        // Default to the latest term that has marks, else the first.
+        var pick = _terms.LastOrDefault(t => t.MarksEntered > 0) ?? _terms.FirstOrDefault();
+        await TermChangedAsync(pick?.Id.ToString());
+    }
+
+    private async Task TermChangedAsync(string? key)
+    {
+        IsAnnual = key == Annual;
+        TermId = !IsAnnual && Guid.TryParse(key, out var id) ? id : null;
+        await Changed.InvokeAsync((TermId, IsAnnual));
+    }
+
+    /// <summary>Reloads the term list, e.g. after publishing.</summary>
+    public async Task RefreshAsync()
+    {
+        await LoadTermsAsync(keepSelection: true);
+        StateHasChanged();
+    }
+}

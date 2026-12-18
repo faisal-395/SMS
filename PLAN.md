@@ -124,17 +124,17 @@ Entities: `StudentAttendance`, `SmsTemplate`, `SmsOutbox`.
 
 Entities: `ExamTerm`, `ExamPaper`, `Mark`, `GradeScale`.
 
-- [ ] **Exam terms:** e.g. First Term, Mid Term, Final, per session, with a weightage for the annual result (configurable).
-- [ ] **Exam papers:** term + class + subject, total marks, passing marks, date.
-- [ ] **Marks entry grid:** a teacher picks a term, section and subject and enters obtained marks, or ticks Absent. Validates obtained ≤ total. Teachers only see their own subjects. Locking: once the Admin publishes results, marks become read-only.
-- [ ] **Grade scale** (configurable): e.g. A+ ≥ 90, A ≥ 80, B ≥ 70, C ≥ 60, D ≥ 50, F < 50, with remarks.
-- [ ] **Result calculation:** totals, percentage, grade, pass/fail (fail if any subject is below passing marks; configurable), and **class/section position** (ties share a position).
-- [ ] **Result card PDF** (per student; bulk print per section), with school logo, subjects, marks, grade, position, attendance %, teacher remarks and signature lines.
-- [ ] Section result sheet / gazette (printable, plus an Excel export).
-- [ ] Feed pass/fail into the Phase 2 promotion wizard.
+- [x] **Exam terms:** e.g. First Term, Mid Term, Final, per session, with a weightage for the annual result (configurable).
+- [x] **Exam papers:** term + class + subject, total marks, passing marks, date.
+- [x] **Marks entry grid:** a teacher picks a term, section and subject and enters obtained marks, or ticks Absent. Validates obtained ≤ total. Teachers only see their own subjects. Locking: once the Admin publishes results, marks become read-only.
+- [x] **Grade scale** (configurable): e.g. A+ ≥ 90, A ≥ 80, B ≥ 70, C ≥ 60, D ≥ 50, F < 50, with remarks.
+- [x] **Result calculation:** totals, percentage, grade, pass/fail (fail if any subject is below passing marks; configurable), and **class/section position** (ties share a position).
+- [x] **Result card PDF** (per student; bulk print per section), with school logo, subjects, marks, grade, position, attendance %, teacher remarks and signature lines.
+- [x] Section result sheet / gazette (printable, plus an Excel export).
+- [x] Feed pass/fail into the Phase 2 promotion wizard.
 
 ### Tests (required)
-- [ ] Grade boundaries, percentage rounding, absent handling, pass/fail rule, position ties, weighted annual result.
+- [x] Grade boundaries, percentage rounding, absent handling, pass/fail rule, position ties, weighted annual result.
 
 **Done when:** marks entry through result-card printing works for a full section, and promotion uses the results.
 

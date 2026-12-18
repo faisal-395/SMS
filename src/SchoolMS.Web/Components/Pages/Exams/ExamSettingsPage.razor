@@ -1,0 +1,87 @@
+@page "/exams/settings"
+@attribute [Authorize(Policy = Permissions.Exams.Setup)]
+@inject ExamSetupService Setup
+@inject UiHelper Ui
+
+<PageTitle>Grades & pass rules · SchoolMS</PageTitle>
+<PageHeader Title="Grades & pass rules" Subtitle="How percentages turn into grades, and when a student passes." Icon="@Icons.Material.Outlined.Tune">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ArrowBack" Href="/exams">Exam terms</MudButton>
+</PageHeader>
+
+@if (_model is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+    return;
+}
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-4">
+            <MudText Typo="Typo.h6" Class="mb-3">Pass rules</MudText>
+            <MudNumericField @bind-Value="_model.PassPercent" Label="Overall pass percentage" Adornment="Adornment.End" AdornmentText="%" Min="0" Max="100" Variant="Variant.Outlined" Class="mb-3"
+                             HelperText="A student below this overall percentage fails." />
+            <MudSwitch @bind-Value="_model.FailIfAnySubjectFails" Color="Color.Primary" Label="Fail the result if any subject is failed" />
+            <MudText Typo="Typo.body2" Class="muted mt-1">A subject is failed when its marks are below the paper's passing marks, or the student was absent.</MudText>
+
+            <MudDivider Class="my-4" />
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Try it</MudText>
+            <div class="d-flex gap-3 align-center">
+                <MudSlider T="decimal" @bind-Value="_try" Min="0" Max="100" Step="1" Color="Color.Primary" Style="flex:1" />
+                <MudText Style="min-width:120px"><b>@_try%</b> → <b>@(Preview?.Grade ?? "—")</b> · @(_try >= _model.PassPercent ? "Pass" : "Fail")</MudText>
+            </div>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-4">
+            <div class="d-flex align-center mb-3">
+                <MudText Typo="Typo.h6">Grade scale</MudText>
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Reset">Use standard scale</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="Add">Add grade</MudButton>
+            </div>
+            <MudSimpleTable Dense Elevation="0">
+                <thead><tr><th style="width:100px">Grade</th><th style="width:140px">From %</th><th>Up to</th><th>Remarks on result card</th><th></th></tr></thead>
+                <tbody>
+                    @{ var ordered = _model.Scale.OrderByDescending(b => b.MinPercent).ToList(); }
+                    @for (var i = 0; i < ordered.Count; i++)
+                    {
+                        var b = ordered[i];
+                        var upper = i == 0 ? 100m : ordered[i - 1].MinPercent;
+                        <tr @key="b">
+                            <td><MudTextField @bind-Value="b.Grade" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="5" /></td>
+                            <td><MudNumericField @bind-Value="b.MinPercent" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Max="100" HideSpinButtons /></td>
+                            <td class="muted">@(i == 0 ? "100%" : $"below {upper:0.##}%")</td>
+                            <td><MudTextField @bind-Value="b.Remarks" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="60" Placeholder="e.g. Excellent" /></td>
+                            <td><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="@(() => _model.Scale.Remove(b))" Disabled="@(_model.Scale.Count <= 1)" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<div class="sticky-actions d-flex mt-3">
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Save</MudButton>
+</div>
+
+@code {
+    private ExamSettingsModel? _model;
+    private decimal _try = 75;
+
+    private GradeBandModel? Preview => _model?.Scale.Where(b => b.MinPercent <= _try).OrderByDescending(b => b.MinPercent).FirstOrDefault();
+
+    protected override async Task OnInitializedAsync() => _model = await Setup.GetSettingsAsync();
+
+    private void Add() => _model!.Scale.Add(new GradeBandModel { Grade = "", MinPercent = 0 });
+
+    private void Reset() => _model!.Scale = ResultCalculator.DefaultScale
+        .Select(b => new GradeBandModel { Grade = b.Grade, MinPercent = b.MinPercent, Remarks = b.Remarks }).ToList();
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => Setup.SaveSettingsAsync(_model!), "Grades and pass rules saved."))
+            _model = await Setup.GetSettingsAsync();
+    }
+}

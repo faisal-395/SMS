@@ -111,4 +111,5 @@ public sealed partial class PdfRenderer : IPdfRenderer
     public byte[] FeeVouchers(VouchersPrintData data) => new FeeVoucherDocument(data).GeneratePdf();
     public byte[] Receipt(ReceiptData data, bool thermal) => new FeeReceiptDocument(data, thermal).GeneratePdf();
     public byte[] AttendanceRegister(AttendanceRegisterData data) => new AttendanceRegisterDocument(data).GeneratePdf();
+    public byte[] ResultCards(ResultCardsData data) => new ResultCardDocument(data).GeneratePdf();
 }

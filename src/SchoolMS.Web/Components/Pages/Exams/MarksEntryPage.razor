@@ -1,0 +1,255 @@
+@page "/exams/marks"
+@attribute [Authorize(Policy = Permissions.Exams.EnterMarks)]
+@inject MarksService Marks
+@inject LookupService Lookups
+@inject ExamSetupService Setup
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageTitle>Enter marks · SchoolMS</PageTitle>
+<PageHeader Title="Enter marks" Subtitle="Pick an exam, section and subject. Type marks and press Enter to move down." Icon="@Icons.Material.Outlined.EditNote">
+    @if (User.HasPermission(Permissions.Exams.Results))
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Leaderboard" Href="@ResultsUrl">Section result</MudButton>
+    }
+</PageHeader>
+
+@if (_allowed is { Count: 0 })
+{
+    <EmptyState Icon="@Icons.Material.Outlined.AssignmentInd" Title="No sections assigned" Text="Ask the principal to assign you subjects in a section." />
+    return;
+}
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    @if (_ready)
+    {
+        <ExamTermPicker @bind-SessionId="_sessionId" @bind-SessionId:after="SessionChangedAsync" TermId="_termId" Changed="TermChangedAsync" />
+        <SectionPicker @key="_sessionId" @bind-SectionId="_sectionId" @bind-SectionId:after="LoadSubjectsAsync" Only="_allowed" />
+    }
+</MudPaper>
+
+@if (_termId is null || _sectionId is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.EditNote" Title="Choose an exam and a section" Text="The subjects you teach in that section appear here." />
+    return;
+}
+
+@if (_subjects is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+    return;
+}
+
+@if (_subjects.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Description" Title="No papers" Text="No papers are set up for this class in this exam yet, or none of them are your subjects." />
+    return;
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    @foreach (var s in _subjects)
+    {
+        var subj = s;
+        var done = subj.Students > 0 && subj.Entered >= subj.Students;
+        <MudButton Variant="@(subj.SubjectId == _subjectId ? Variant.Filled : Variant.Outlined)" Color="@(done ? Color.Success : Color.Primary)"
+                   OnClick="@(() => PickSubjectAsync(subj.SubjectId))" Class="subject-btn"
+                   StartIcon="@(done ? Icons.Material.Filled.CheckCircle : Icons.Material.Outlined.MenuBook)">
+            @subj.SubjectName <span class="ml-2 subject-count">@subj.Entered/@subj.Students</span>
+        </MudButton>
+    }
+</div>
+
+@if (_sheet is null)
+{
+    @if (_subjectId is not null) { <MudProgressLinear Indeterminate Color="Color.Primary" /> }
+    return;
+}
+
+@if (_sheet.IsLocked)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3" Icon="@Icons.Material.Outlined.Lock">
+        @_sheet.TermName results are published, so marks are read-only. The principal can unpublish them to allow changes.
+    </MudAlert>
+}
+
+<MudPaper Class="pa-0">
+    <div class="d-flex align-center gap-3 pa-3 flex-wrap">
+        <div>
+            <MudText Typo="Typo.h6">@_sheet.SubjectName <span class="muted" style="font-weight:400">· @_sheet.SectionLabel</span></MudText>
+            <MudText Typo="Typo.body2" Class="muted">Total @ExamUi.Number(_sheet.TotalMarks) · passing @ExamUi.Number(_sheet.PassingMarks)</MudText>
+        </div>
+        <MudSpacer />
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Text">Entered <b class="ml-1">@Entered / @_rows.Count</b></MudChip>
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Error">Failing <b class="ml-1">@Failing</b></MudChip>
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Text">Average <b class="ml-1">@Average</b></MudChip>
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Success">Highest <b class="ml-1">@ExamUi.Number(_rows.Where(r => !r.Absent).Max(r => r.Marks))</b></MudChip>
+        <MudTextField @bind-Value="_filter" Placeholder="Find student" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Immediate Clearable Style="max-width:200px" />
+    </div>
+    <MudSimpleTable Dense Hover Elevation="0" Class="marks-table">
+        <thead>
+            <tr>
+                <th style="width:70px">Roll</th><th>Student</th><th style="width:150px">Marks / @ExamUi.Number(_sheet.TotalMarks)</th>
+                <th style="width:90px">Absent</th><th style="width:90px">%</th><th style="width:100px">Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Visible)
+            {
+                var r = row;
+                var invalid = r.Marks is { } m && (m < 0 || m > _sheet.TotalMarks || decimal.Round(m, 2) != m);
+                <tr @key="r.StudentId" class="@RowCss(r)">
+                    <td>@r.RollNo</td>
+                    <td><b>@r.Name</b> <span class="muted" style="font-size:.8rem">@r.AdmissionNo</span></td>
+                    <td>
+                        <input type="number" class="mark-input @(invalid ? "invalid" : "")" id="@($"mk-{r.Index}")" value="@(r.Marks?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
+                               min="0" max="@_sheet.TotalMarks" step="0.5" disabled="@(r.Absent || _sheet.IsLocked)" data-next="@($"mk-{r.Index + 1}")"
+                               @onchange="@(e => SetMarks(r, e.Value?.ToString()))" placeholder="—" />
+                    </td>
+                    <td><MudCheckBox T="bool" Value="r.Absent" ValueChanged="@(v => { r.Absent = v; if (v) r.Marks = null; _dirty = true; })" Disabled="_sheet.IsLocked" Dense Color="Color.Error" /></td>
+                    <td>@(r.Absent ? "0%" : r.Marks is { } v ? ExamUi.Percent(ResultCalculator.Percent(v, _sheet.TotalMarks)) : "")</td>
+                    <td>
+                        @if (invalid) { <MudText Typo="Typo.caption" Color="Color.Error">0 – @ExamUi.Number(_sheet.TotalMarks)</MudText> }
+                        else if (r.Absent) { <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Text">Absent</MudChip> }
+                        else if (r.Marks is { } x) { <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(x >= _sheet.PassingMarks ? Color.Success : Color.Error)">@(x >= _sheet.PassingMarks ? "Pass" : "Fail")</MudChip> }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+</MudPaper>
+
+@if (!_sheet.IsLocked)
+{
+    <div class="sticky-actions d-flex align-center gap-3 mt-3">
+        @if (_dirty) { <MudText Typo="Typo.body2" Color="Color.Warning"><MudIcon Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" Class="mr-1" style="vertical-align:middle" />Unsaved changes</MudText> }
+        <MudSpacer />
+        <MudText Typo="Typo.body2" Class="muted">Leave a box blank if the paper is not marked yet.</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@(_saving || HasInvalid)">
+            @(_saving ? "Saving…" : "Save marks")
+        </MudButton>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "term")] public Guid? Term { get; set; }
+    [SupplyParameterFromQuery(Name = "section")] public Guid? Section { get; set; }
+    [SupplyParameterFromQuery(Name = "subject")] public Guid? Subject { get; set; }
+
+    private sealed class Row
+    {
+        public int Index { get; init; }
+        public Guid StudentId { get; init; }
+        public string? RollNo { get; init; }
+        public string AdmissionNo { get; init; } = "";
+        public string Name { get; init; } = "";
+        public decimal? Marks { get; set; }
+        public bool Absent { get; set; }
+    }
+
+    private Guid? _sessionId, _termId, _sectionId, _subjectId;
+    private HashSet<Guid>? _allowed;
+    private IReadOnlyList<MarksSubject>? _subjects;
+    private MarksSheet? _sheet;
+    private List<Row> _rows = [];
+    private bool _ready, _dirty, _saving;
+    private string? _filter;
+
+    private IEnumerable<Row> Visible => _rows.Where(r => string.IsNullOrWhiteSpace(_filter)
+        || r.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) || r.AdmissionNo.Contains(_filter, StringComparison.OrdinalIgnoreCase) || r.RollNo == _filter);
+    private int Entered => _rows.Count(r => r.Absent || r.Marks is not null);
+    private int Failing => _sheet is null ? 0 : _rows.Count(r => r.Absent || r.Marks < _sheet.PassingMarks);
+    private string Average => _rows.Where(r => r.Marks is not null || r.Absent).Select(r => r.Marks ?? 0).DefaultIfEmpty().Average() is var a && Entered > 0 ? ExamUi.Number(Math.Round(a, 2)) : "—";
+    private bool HasInvalid => _sheet is not null && _rows.Any(r => r.Marks is { } m && (m < 0 || m > _sheet.TotalMarks || decimal.Round(m, 2) != m));
+    private string ResultsUrl => _termId is null || _sectionId is null ? "/exams/results" : $"/exams/results?term={_termId}&section={_sectionId}";
+
+    private string RowCss(Row r) => r.Absent ? "row-absent" : r.Marks is { } m && _sheet is not null && m < _sheet.PassingMarks ? "row-fail" : "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _termId = Term;
+        _sessionId = await Lookups.ActiveSessionIdAsync();
+        await LoadAllowedAsync();
+        _sectionId = Section is { } s && (_allowed is null || _allowed.Contains(s)) ? s : _allowed is { Count: 1 } ? _allowed.First() : null;
+        _subjectId = Subject;
+        _ready = true;
+    }
+
+    private async Task LoadAllowedAsync() => _allowed = _sessionId is { } sid ? await Marks.AllowedSectionsAsync(sid) : [];
+
+    private async Task SessionChangedAsync()
+    {
+        await LoadAllowedAsync();
+        _sectionId = _allowed is { Count: 1 } ? _allowed.First() : null;
+        await LoadSubjectsAsync();
+    }
+
+    private async Task TermChangedAsync((Guid? TermId, bool IsAnnual) e)
+    {
+        if (_termId == e.TermId && _subjects is not null) return;
+        _termId = e.TermId;
+        await LoadSubjectsAsync();
+    }
+
+    private async Task LoadSubjectsAsync()
+    {
+        _subjects = null;
+        _sheet = null;
+        _rows = [];
+        _dirty = false;
+        if (_termId is not { } t || _sectionId is not { } s) return;
+        _subjects = await Ui.RunAsync(() => Marks.SubjectsAsync(t, s)) ?? [];
+        // Keep the chosen subject when it exists here, else start with the first one that still needs marks.
+        var pick = _subjects.FirstOrDefault(x => x.SubjectId == _subjectId) ?? _subjects.FirstOrDefault(x => x.Entered < x.Students) ?? _subjects.FirstOrDefault();
+        _subjectId = pick?.SubjectId;
+        await LoadSheetAsync();
+    }
+
+    private async Task PickSubjectAsync(Guid subjectId)
+    {
+        if (subjectId == _subjectId) return;
+        if (_dirty && !await Dialogs.ConfirmAsync("Unsaved marks", "You have unsaved marks. Leave this subject without saving?", "Discard", danger: true)) return;
+        _subjectId = subjectId;
+        await LoadSheetAsync();
+    }
+
+    private async Task LoadSheetAsync()
+    {
+        _sheet = null;
+        _rows = [];
+        _dirty = false;
+        if (_termId is not { } t || _sectionId is not { } s || _subjectId is not { } subj) return;
+        _sheet = await Ui.RunAsync(() => Marks.SheetAsync(t, s, subj));
+        if (_sheet is null) return;
+        _rows = _sheet.Rows.Select((r, i) => new Row
+        {
+            Index = i, StudentId = r.StudentId, RollNo = r.RollNo, AdmissionNo = r.AdmissionNo, Name = r.Name, Marks = r.Obtained, Absent = r.IsAbsent,
+        }).ToList();
+    }
+
+    private void SetMarks(Row r, string? text)
+    {
+        r.Marks = decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+        _dirty = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_sheet is null || _sectionId is not { } sid) return;
+        _saving = true;
+        var entries = _rows.Select(r => new MarkEntry(r.StudentId, r.Absent ? null : r.Marks, r.Absent)).ToList();
+        var saved = 0;
+        var ok = await Ui.RunAsync(async () => { saved = await Marks.SaveAsync(new SaveMarksRequest(_sheet.PaperId, sid, entries)); });
+        _saving = false;
+        if (!ok) return;
+        Ui.Success($"{_sheet.SubjectName}: {saved} mark(s) saved.");
+        var keep = _subjectId;
+        await LoadSubjectsAsync();
+        if (keep != _subjectId && _subjects?.Any(x => x.SubjectId == keep) == true)
+        {
+            _subjectId = keep;
+            await LoadSheetAsync();
+        }
+    }
+}

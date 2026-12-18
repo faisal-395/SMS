@@ -112,6 +112,7 @@ app.MapAppEndpoints();
 app.MapStudentEndpoints();
 app.MapFeeEndpoints();
 app.MapAttendanceEndpoints();
+app.MapExamEndpoints();
 
 app.Run();
 

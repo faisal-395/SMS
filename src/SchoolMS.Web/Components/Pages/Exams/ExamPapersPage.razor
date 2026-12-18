@@ -1,0 +1,168 @@
+@page "/exams/papers"
+@attribute [Authorize(Policy = Permissions.Exams.Setup)]
+@inject ExamSetupService Setup
+@inject LookupService Lookups
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+
+<PageTitle>Exam papers · SchoolMS</PageTitle>
+<PageHeader Title="Exam papers" Subtitle="Choose which subjects each class is examined in, with total and passing marks." Icon="@Icons.Material.Outlined.Description">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ArrowBack" Href="/exams">Exam terms</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 align-center flex-wrap">
+    <ExamTermPicker @ref="_picker" @bind-SessionId="_sessionId" TermId="_termId" Changed="TermChangedAsync" />
+    <MudSelect T="Guid?" Label="Class" Value="_classId" ValueChanged="ClassChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:160px;max-width:200px">
+        @foreach (var c in _classes) { <MudSelectItem T="Guid?" Value="@c.Id">@c.Name</MudSelectItem> }
+    </MudSelect>
+    <MudSpacer />
+    @if (_rows.Count > 0 && !Locked)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="CopyAsync" Disabled="@(_dirty || !_rows.Any(r => r.Included))"
+                   title="@(_dirty ? "Save first" : null)">Copy to other classes</MudButton>
+    }
+</MudPaper>
+
+@if (_termId is null || _classId is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Description" Title="Choose an exam and a class" Text="Pick the exam term and class to set up papers." />
+}
+else if (_loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (_rows.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.MenuBook" Title="No subjects" Text="This class has no subjects yet. Add them under School setup → Classes & sections." />
+}
+else
+{
+    @if (Locked)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3" Icon="@Icons.Material.Outlined.Lock">Results for this exam are published, so papers cannot be changed.</MudAlert>
+    }
+    <MudPaper Class="pa-0">
+        <div class="d-flex align-center gap-2 pa-3">
+            <MudText Typo="Typo.subtitle1"><b>@_rows.Count(r => r.Included)</b> of @_rows.Count subjects examined · total <b>@_rows.Where(r => r.Included).Sum(r => r.TotalMarks).ToString("0.##")</b> marks</MudText>
+            <MudSpacer />
+            @if (!Locked)
+            {
+                <MudText Typo="Typo.caption" Class="muted">Set all to</MudText>
+                @foreach (var total in new[] { 50m, 75m, 100m })
+                {
+                    var t = total;
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => SetAll(t))">@t</MudButton>
+                }
+            }
+        </div>
+        <MudSimpleTable Dense Hover Elevation="0" Class="papers-table">
+            <thead>
+                <tr><th style="width:50px">Exam</th><th>Subject</th><th style="width:140px">Total marks</th><th style="width:140px">Passing marks</th><th style="width:180px">Paper date</th><th style="width:110px">Marks entered</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    var r = row;
+                    <tr class="@(r.Included ? "" : "muted-row")">
+                        <td><MudCheckBox T="bool" Value="r.Included" ValueChanged="@(v => { r.Included = v; _dirty = true; })" Disabled="@(Locked || (r.Included && r.Marks > 0))" Dense Color="Color.Primary" /></td>
+                        <td><b>@r.SubjectName</b></td>
+                        <td><MudNumericField T="decimal" Value="r.TotalMarks" ValueChanged="@(v => { r.PassingMarks = Math.Round(v * _passPercent / 100, 0); r.TotalMarks = v; _dirty = true; })" Disabled="@(Locked || !r.Included)" Min="1" Max="1000" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons /></td>
+                        <td><MudNumericField T="decimal" Value="r.PassingMarks" ValueChanged="@(v => { r.PassingMarks = v; _dirty = true; })" Disabled="@(Locked || !r.Included)" Min="0" Max="r.TotalMarks" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons
+                                             Error="@(r.Included && r.PassingMarks > r.TotalMarks)" /></td>
+                        <td><DateField Value="r.Date" ValueChanged="@(v => { r.Date = v; _dirty = true; })" Disabled="@(Locked || !r.Included)" Margin="Margin.Dense" /></td>
+                        <td>@if (r.Marks > 0) { <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">@r.Marks</MudChip> }</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+    @if (!Locked)
+    {
+        <div class="sticky-actions d-flex align-center gap-3 mt-3">
+            @if (_dirty) { <MudText Typo="Typo.body2" Color="Color.Warning">Unsaved changes</MudText> }
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_saving">Save papers</MudButton>
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "term")] public Guid? Term { get; set; }
+
+    private ExamTermPicker _picker = default!;
+    private IReadOnlyList<LookupItem> _classes = [];
+    private Guid? _sessionId, _termId, _classId;
+    private List<PaperInput> _rows = [];
+    private bool _loading, _saving, _dirty;
+    private decimal _passPercent = 50;
+
+    private bool Locked => _picker?.Selected?.IsPublished == true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _termId = Term;
+        _classes = await Lookups.ClassesAsync();
+        _passPercent = (await Setup.GetSettingsAsync()).PassPercent;
+        _classId = _classes.FirstOrDefault()?.Id;
+    }
+
+    private async Task TermChangedAsync((Guid? TermId, bool IsAnnual) e)
+    {
+        _termId = e.TermId;
+        await LoadAsync();
+    }
+
+    private async Task ClassChangedAsync(Guid? id)
+    {
+        _classId = id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _rows = [];
+        _dirty = false;
+        if (_termId is not { } t || _classId is not { } c) return;
+        _loading = true;
+        var papers = await Setup.PapersAsync(t, c);
+        _rows = papers.Select(p => new PaperInput
+        {
+            SubjectId = p.SubjectId, SubjectName = p.SubjectName, Included = p.PaperId is not null || papers.All(x => x.PaperId is null),
+            TotalMarks = p.TotalMarks ?? 100, PassingMarks = p.PassingMarks ?? _passPercent, Date = p.Date, Marks = p.Marks,
+        }).ToList();
+        // A class with no papers yet starts with every subject ticked; mark it as unsaved.
+        _dirty = papers.Count > 0 && papers.All(x => x.PaperId is null);
+        _loading = false;
+    }
+
+    private void SetAll(decimal total)
+    {
+        foreach (var r in _rows.Where(r => r.Included))
+        {
+            r.TotalMarks = total;
+            r.PassingMarks = Math.Round(total * _passPercent / 100, 0);
+        }
+        _dirty = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_termId is not { } t || _classId is not { } c) return;
+        _saving = true;
+        var ok = await Ui.RunAsync(() => Setup.SavePapersAsync(t, c, _rows), "Papers saved.");
+        _saving = false;
+        if (ok)
+        {
+            await LoadAsync();
+            await _picker.RefreshAsync();
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (_termId is not { } t || _classId is not { } c) return;
+        await Dialogs.OpenAsync<CopyPapersDialog>("Copy papers",
+            new() { { x => x.TermId, t }, { x => x.FromId, c }, { x => x.FromName, _classes.First(x => x.Id == c).Name }, { x => x.Classes, _classes } },
+            DialogExtensions.Small);
+    }
+}

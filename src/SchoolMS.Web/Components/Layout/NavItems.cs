@@ -37,6 +37,15 @@ public static class NavItems
             new("Attendance %", "/attendance/percent", Icons.Material.Outlined.Percent, Permissions.Attendance.Reports),
             new("Holidays & settings", "/attendance/holidays", Icons.Material.Outlined.BeachAccess, Permissions.Attendance.Mark),
         ]),
+        new("Exams", Icons.Material.Outlined.Quiz,
+        [
+            new("Enter marks", "/exams/marks", Icons.Material.Outlined.EditNote, Permissions.Exams.EnterMarks),
+            new("Results", "/exams/results", Icons.Material.Outlined.Leaderboard, Permissions.Exams.Results),
+            new("Result remarks", "/exams/remarks", Icons.Material.Outlined.RateReview, Permissions.Exams.EnterMarks),
+            new("Exam terms", "/exams", Icons.Material.Outlined.Quiz, Permissions.Exams.Setup, Exact: true),
+            new("Papers", "/exams/papers", Icons.Material.Outlined.Description, Permissions.Exams.Setup),
+            new("Grades & pass rules", "/exams/settings", Icons.Material.Outlined.Tune, Permissions.Exams.Setup),
+        ]),
         new("Fees", Icons.Material.Outlined.Payments,
         [
             new("Collect fee", "/fees/collect", Icons.Material.Outlined.PointOfSale, Permissions.Fees.Collect),

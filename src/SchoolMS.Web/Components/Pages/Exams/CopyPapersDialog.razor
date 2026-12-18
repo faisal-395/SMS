@@ -1,0 +1,45 @@
+@inject ExamSetupService Setup
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Copy the total and passing marks of <b>@FromName</b> to these classes. Only subjects each class studies are copied.</MudText>
+        <div class="d-flex gap-2 mb-2">
+            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _chosen = Classes.Where(c => c.Id != FromId).Select(c => c.Id).ToHashSet())">Select all</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _chosen.Clear())">Clear</MudButton>
+        </div>
+        <div class="d-flex flex-wrap">
+            @foreach (var c in Classes.Where(c => c.Id != FromId))
+            {
+                var id = c.Id;
+                <MudCheckBox T="bool" Value="@_chosen.Contains(id)" ValueChanged="@(v => { if (v) _chosen.Add(id); else _chosen.Remove(id); })" Label="@c.Name" Dense Style="min-width:150px" />
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CopyAsync" Disabled="@(_chosen.Count == 0 || _busy)">Copy to @_chosen.Count class(es)</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid TermId { get; set; }
+    [Parameter] public Guid FromId { get; set; }
+    [Parameter] public string FromName { get; set; } = "";
+    [Parameter] public IReadOnlyList<LookupItem> Classes { get; set; } = [];
+    private HashSet<Guid> _chosen = [];
+    private bool _busy;
+
+    private async Task CopyAsync()
+    {
+        _busy = true;
+        var n = await Ui.RunAsync(() => Setup.CopyPapersAsync(TermId, FromId, _chosen.ToList()));
+        _busy = false;
+        if (n > 0)
+        {
+            Ui.Success($"Papers copied to {n} class(es).");
+            Dialog.Close(DialogResult.Ok(true));
+        }
+    }
+}

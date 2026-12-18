@@ -1,0 +1,169 @@
+@page "/exams/results"
+@attribute [Authorize(Policy = Permissions.Exams.Results)]
+@inject ResultService Results
+@inject MarksService Marks
+@inject LookupService Lookups
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageTitle>Results · SchoolMS</PageTitle>
+<PageHeader Title="Results" Subtitle="Section gazette with grades and positions. Print result cards or export to Excel." Icon="@Icons.Material.Outlined.Leaderboard">
+    @if (_result is not null)
+    {
+        @if (!_annual && User.HasPermission(Permissions.Exams.EnterMarks))
+        {
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.RateReview" Href="@($"/exams/remarks?term={_termId}&section={_sectionId}")">Remarks</MudButton>
+        }
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true" Class="no-print">Print sheet</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.TableView" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" Href="@CardsUrl(null)" Target="_blank" Disabled="@(_result.Students.Count == 0)">Print result cards</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center no-print">
+    @if (_ready)
+    {
+        <ExamTermPicker @bind-SessionId="_sessionId" @bind-SessionId:after="SessionChangedAsync" TermId="_termId" IsAnnual="_annual" AllowAnnual Changed="TermChangedAsync" />
+        <SectionPicker @key="_sessionId" @bind-SectionId="_sectionId" @bind-SectionId:after="LoadAsync" Only="_allowed" />
+    }
+    <MudSpacer />
+    @if (_result is { Students.Count: > 0 })
+    {
+        <MudChipSet T="string" @bind-SelectedValue="_sort" SelectionMode="SelectionMode.SingleSelection" Variant="Variant.Outlined" SelectedColor="Color.Primary" Size="Size.Small">
+            <MudChip T="string" Value="@("position")">By position</MudChip>
+            <MudChip T="string" Value="@("roll")">By roll no</MudChip>
+        </MudChipSet>
+    }
+</MudPaper>
+
+@if (_termId is null && !_annual || _sectionId is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Leaderboard" Title="Choose an exam and a section" Text="The section's result sheet appears here." />
+}
+else if (_loading)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else if (_result is not null)
+{
+    @if (!_result.IsPublished)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense Class="mb-3" Icon="@Icons.Material.Outlined.HourglassTop">
+            Not published yet: results may still change, and cards print as <b>provisional</b>.
+        </MudAlert>
+    }
+    <MudGrid Spacing="2" Class="mb-3">
+        <MudItem xs="6" md="3"><StatCard Label="Students" Value="@_result.Students.Count.ToString()" Icon="@Icons.Material.Outlined.Groups" Color="Color.Primary" Hint="@(_result.Incomplete > 0 ? $"{_result.Incomplete} incomplete" : null)" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Passed" Value="@_result.Passed.ToString()" Icon="@Icons.Material.Outlined.CheckCircle" Color="Color.Success" Hint="@PassRate" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Failed" Value="@_result.Failed.ToString()" Icon="@Icons.Material.Outlined.Cancel" Color="Color.Error" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Section average" Value="@ExamUi.Percent(_result.Average)" Icon="@Icons.Material.Outlined.Insights" Color="Color.Info" Hint="@TopperHint" /></MudItem>
+    </MudGrid>
+
+    @if (_result.Students.Count == 0)
+    {
+        <EmptyState Icon="@Icons.Material.Outlined.PersonOff" Title="No students" Text="No students are enrolled in this section." />
+    }
+    else
+    {
+        <MudText Typo="Typo.h6" Class="print-only mb-2">@_result.Title @_result.SessionName — @_result.SectionLabel</MudText>
+        <MudPaper Class="pa-0" Style="overflow-x:auto">
+            <table class="gazette">
+                <thead>
+                    <tr>
+                        <th class="num">Pos.</th><th>Roll</th><th class="name">Student</th>
+                        @foreach (var c in _result.Columns)
+                        {
+                            <th class="num" title="@($"Total {ExamUi.Number(c.Total)}, passing {ExamUi.Number(c.Passing)}")">@c.Name<div class="muted sub">@(_annual ? "%" : ExamUi.Number(c.Total))</div></th>
+                        }
+                        @if (!_annual) { <th class="num">Total<div class="muted sub">@ExamUi.Number(_result.Columns.Sum(c => c.Total))</div></th> }
+                        <th class="num">%</th><th>Grade</th><th>Result</th><th class="num">Class pos.</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var st in Sorted)
+                    {
+                        var s = st;
+                        <tr class="@(s.SectionPosition is 1 or 2 or 3 ? $"top top{s.SectionPosition}" : "")">
+                            <td class="num">
+                                @if (s.SectionPosition is { } p and <= 3) { <span class="medal m@(p)">@p</span> }
+                                else { @ExamUi.Position(s.SectionPosition) }
+                            </td>
+                            <td>@s.RollNo</td>
+                            <td class="name"><MudLink Href="@($"/students/{s.StudentId}")" Typo="Typo.body2"><b>@s.Name</b></MudLink><div class="muted sub">@s.FatherName</div></td>
+                            @foreach (var subj in s.Subjects)
+                            {
+                                <td class="num @ExamUi.MarkCss(subj)" title="@(subj.IsAbsent ? "Absent" : subj.IsEntered ? $"{ExamUi.Percent(subj.Percent)} {subj.Grade}" : "Not entered")">
+                                    @(subj.IsAbsent ? "Abs" : subj.Obtained is { } o ? ExamUi.Number(o) : "·")
+                                </td>
+                            }
+                            @if (!_annual) { <td class="num"><b>@ExamUi.Number(s.Obtained)</b></td> }
+                            <td class="num"><b>@ExamUi.Percent(s.Percent)</b></td>
+                            <td>@if (s.Grade is not null) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ExamUi.PercentColor(s.Percent)">@s.Grade</MudChip> }</td>
+                            <td><MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@ExamUi.StatusColor(s.Status)">@ExamUi.StatusText(s.Status)@(s.FailedSubjects > 0 ? $" ({s.FailedSubjects})" : "")</MudChip></td>
+                            <td class="num">@ExamUi.Position(s.ClassPosition)</td>
+                            <td><MudIconButton Icon="@Icons.Material.Outlined.Print" Size="Size.Small" Href="@CardsUrl(s.StudentId)" Target="_blank" title="Print result card" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </MudPaper>
+        <MudText Typo="Typo.caption" Class="muted mt-2 d-block">
+            Red marks are below the paper's passing marks. "·" means marks are not entered yet; such students are incomplete and get no position.
+            @if (_annual) { <span>Annual figures are weighted by each term's weightage.</span> }
+        </MudText>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "term")] public Guid? Term { get; set; }
+    [SupplyParameterFromQuery(Name = "section")] public Guid? Section { get; set; }
+
+    private Guid? _sessionId, _termId, _sectionId;
+    private bool _annual, _ready, _loading;
+    private HashSet<Guid>? _allowed;
+    private SectionResult? _result;
+    private string? _sort = "position";
+
+    private IEnumerable<StudentResult> Sorted => _sort == "roll"
+        ? _result!.Students.OrderBy(s => int.TryParse(s.RollNo, out var n) ? n : int.MaxValue).ThenBy(s => s.Name)
+        : _result!.Students;
+
+    private string? PassRate => _result is { } r && r.Passed + r.Failed > 0 ? $"{Math.Round(100m * r.Passed / (r.Passed + r.Failed), 1)}% pass rate" : null;
+    private string? TopperHint => _result?.Students.FirstOrDefault(s => s.SectionPosition == 1) is { } t ? $"Top: {t.Name}" : null;
+
+    private string Query => (_annual ? "" : $"termId={_termId}&") + $"sessionId={_sessionId}&sectionId={_sectionId}";
+    private string ExcelUrl => $"/exams/gazette.xlsx?{Query}";
+    private string CardsUrl(Guid? student) => $"/exams/result-cards.pdf?{Query}" + (student is { } s ? $"&ids={s}" : "");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _termId = Term;
+        _sessionId = await Lookups.ActiveSessionIdAsync();
+        _allowed = _sessionId is { } sid ? await Marks.AllowedSectionsAsync(sid) : [];
+        _sectionId = Section is { } s && (_allowed is null || _allowed.Contains(s)) ? s : _allowed is { Count: 1 } ? _allowed.First() : null;
+        _ready = true;
+    }
+
+    private async Task SessionChangedAsync()
+    {
+        _allowed = _sessionId is { } sid ? await Marks.AllowedSectionsAsync(sid) : [];
+        _sectionId = _allowed is { Count: 1 } ? _allowed.First() : null;
+        await LoadAsync();
+    }
+
+    private async Task TermChangedAsync((Guid? TermId, bool IsAnnual) e)
+    {
+        _termId = e.TermId;
+        _annual = e.IsAnnual;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = null;
+        if ((_termId is null && !_annual) || _sectionId is not { } sec || _sessionId is not { } ses) return;
+        _loading = true;
+        _result = await Ui.RunAsync(() => Results.SectionAsync(_annual ? null : _termId, ses, sec));
+        _loading = false;
+    }
+}
