@@ -1,0 +1,27 @@
+@inject FeeCollectionService Collection
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            Reversing <b>@Money.Format(Payment.Amount)</b> (@Payment.ReceiptNo, @Payment.Date.ToString("dd MMM yyyy")) puts those dues back on the account.
+            The payment stays on record marked as reversed.
+        </MudAlert>
+        <MudTextField @bind-Value="_reason" Label="Reason" Variant="Variant.Outlined" Lines="2" AutoFocus Placeholder="e.g. Cheque bounced, entered twice" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ReverseAsync" Disabled="@(string.IsNullOrWhiteSpace(_reason) || _reason.Trim().Length < 5)">Reverse payment</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public PaymentRow Payment { get; set; } = default!;
+    private string? _reason;
+
+    private async Task ReverseAsync()
+    {
+        if (await Ui.RunAsync(() => Collection.ReverseAsync(Payment.Id, _reason!), "Payment reversed.")) Dialog.Close(DialogResult.Ok(true));
+    }
+}

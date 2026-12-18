@@ -1,0 +1,81 @@
+@page "/fees/heads"
+@attribute [Authorize(Policy = Permissions.Fees.View)]
+@inject FeeSetupService Setup
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageTitle>Fee heads · SchoolMS</PageTitle>
+<PageHeader Title="Fee heads" Subtitle="What you charge for, and how often." Icon="@Icons.Material.Outlined.Category">
+    @if (_canEdit)
+    {
+        @if (_heads.Count == 0)
+        {
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.AutoAwesome" OnClick="AddStandardAsync">Add common heads</MudButton>
+        }
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">New fee head</MudButton>
+    }
+</PageHeader>
+
+@if (_heads.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Category" Title="No fee heads yet" Text="Add Tuition, Admission, Annual charges and the rest, then set amounts per class under Fee structure.">
+        @if (_canEdit) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddStandardAsync">Add common heads</MudButton> }
+    </EmptyState>
+}
+else
+{
+    <MudTable Items="_heads" Hover Elevation="1" Dense>
+        <HeaderContent>
+            <MudTh>Name</MudTh><MudTh>Charged</MudTh><MudTh>Sibling discount</MudTh><MudTh>Status</MudTh><MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><b>@context.Name</b></MudTd>
+            <MudTd>@context.FrequencyLabel</MudTd>
+            <MudTd>@if (context.SiblingDiscount) { <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" /> }</MudTd>
+            <MudTd><MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "Active" : "Inactive")</MudChip></MudTd>
+            <MudTd Style="text-align:right">
+                @if (_canEdit)
+                {
+                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => EditAsync(context))" />
+                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAsync(context))" />
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+    <MudText Class="muted mt-3" Typo="Typo.body2">Tip: one-time heads (like Admission Fee) are billed on a new student's first voucher. The sibling discount from Fee settings applies only to heads marked for it.</MudText>
+}
+
+@code {
+    private IReadOnlyList<FeeHeadRow> _heads = [];
+    private bool _canEdit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.Fees.Setup);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _heads = await Setup.ListHeadsAsync();
+
+    private async Task AddStandardAsync()
+    {
+        if (await Ui.RunAsync(() => Setup.AddStandardHeadsAsync(), "Common fee heads added.") is > 0) await LoadAsync();
+    }
+
+    private async Task EditAsync(FeeHeadRow? row)
+    {
+        var model = row is null ? new FeeHeadModel() : new FeeHeadModel
+        {
+            Id = row.Id, Name = row.Name, Frequency = row.Frequency, SiblingDiscount = row.SiblingDiscount, IsActive = row.IsActive,
+            Months = (row.Months ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList(),
+        };
+        if (await Dialogs.OpenAsync<FeeHeadDialog>(row is null ? "New fee head" : "Edit fee head", new() { { d => d.Model, model } })) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(FeeHeadRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete fee head", $"Delete {row.Name}? Its amounts in the fee structure are removed too.", "Delete")) return;
+        if (await Ui.RunAsync(() => Setup.DeleteHeadAsync(row.Id), "Fee head deleted.")) await LoadAsync();
+    }
+}

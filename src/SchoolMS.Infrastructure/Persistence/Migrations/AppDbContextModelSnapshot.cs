@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218091147_AddStudents";
+    public override string LastMigrationId => "20261218092327_AddFees";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -650,6 +650,771 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_number_sequences");
 
                 b.ToTable("number_sequences");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.Concession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<Guid>("FeeHeadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("fee_head_id");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("note");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("reason");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("student_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.Property<DateOnly?>("ValidUntil")
+                    .HasColumnType("date")
+                    .HasColumnName("valid_until");
+
+                b.Property<decimal>("Value")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("value");
+
+                b.HasKey("Id")
+                    .HasName("pk_concessions");
+
+                b.HasIndex("FeeHeadId")
+                    .HasDatabaseName("ix_concessions_fee_head_id");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_concessions_school_id");
+
+                b.HasIndex("StudentId")
+                    .HasDatabaseName("ix_concessions_student_id");
+
+                b.ToTable("concessions");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeHead", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<int>("DisplayOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("display_order");
+
+                b.Property<string>("Frequency")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("frequency");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_active");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Months")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("months");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<bool>("SiblingDiscount")
+                    .HasColumnType("boolean")
+                    .HasColumnName("sibling_discount");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_fee_heads");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_fee_heads_school_id");
+
+                b.HasIndex("SchoolId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fee_heads_school_id_name")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("fee_heads");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeSettings", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("AccountNo")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("account_no");
+
+                b.Property<string>("AccountTitle")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("account_title");
+
+                b.Property<string>("BankName")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("bank_name");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<int>("DueDay")
+                    .HasColumnType("integer")
+                    .HasColumnName("due_day");
+
+                b.Property<bool>("FamilyVouchers")
+                    .HasColumnType("boolean")
+                    .HasColumnName("family_vouchers");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<decimal>("LateFineAmount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("late_fine_amount");
+
+                b.Property<decimal>("LateFineCap")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("late_fine_cap");
+
+                b.Property<string>("LateFineKind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("late_fine_kind");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<decimal>("SecondChildPercent")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("second_child_percent");
+
+                b.Property<bool>("SiblingRuleEnabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("sibling_rule_enabled");
+
+                b.Property<decimal>("ThirdChildPercent")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("third_child_percent");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.Property<string>("VoucherNote")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("voucher_note");
+
+                b.HasKey("Id")
+                    .HasName("pk_fee_settings");
+
+                b.HasIndex("SchoolId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fee_settings_school_id")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("fee_settings");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeStructure", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<Guid>("ClassId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("class_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<Guid>("FeeHeadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("fee_head_id");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_fee_structures");
+
+                b.HasIndex("ClassId")
+                    .HasDatabaseName("ix_fee_structures_class_id");
+
+                b.HasIndex("FeeHeadId")
+                    .HasDatabaseName("ix_fee_structures_fee_head_id");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_fee_structures_school_id");
+
+                b.HasIndex("SessionId", "ClassId", "FeeHeadId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fee_structures_session_id_class_id_fee_head_id")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("fee_structures");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeVoucher", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Arrears")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("arrears");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<DateOnly>("DueDate")
+                    .HasColumnType("date")
+                    .HasColumnName("due_date");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<DateOnly>("IssueDate")
+                    .HasColumnType("date")
+                    .HasColumnName("issue_date");
+
+                b.Property<DateOnly>("Month")
+                    .HasColumnType("date")
+                    .HasColumnName("month");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("SectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("section_id");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("student_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.Property<string>("VoucherNo")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("voucher_no");
+
+                b.HasKey("Id")
+                    .HasName("pk_fee_vouchers");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_fee_vouchers_school_id");
+
+                b.HasIndex("SectionId")
+                    .HasDatabaseName("ix_fee_vouchers_section_id");
+
+                b.HasIndex("SessionId")
+                    .HasDatabaseName("ix_fee_vouchers_session_id");
+
+                b.HasIndex("Month", "SectionId")
+                    .HasDatabaseName("ix_fee_vouchers_month_section_id");
+
+                b.HasIndex("SchoolId", "VoucherNo")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fee_vouchers_school_id_voucher_no")
+                    .HasFilter("is_deleted = false");
+
+                b.HasIndex("StudentId", "Month")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fee_vouchers_student_id_month")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("fee_vouchers");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeVoucherLine", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<Guid?>("ChargeId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("charge_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)")
+                    .HasColumnName("description");
+
+                b.Property<decimal>("Discount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("discount");
+
+                b.Property<Guid?>("FeeHeadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("fee_head_id");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("kind");
+
+                b.Property<decimal>("Net")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("net");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("sort_order");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.Property<Guid>("VoucherId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("voucher_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_fee_voucher_lines");
+
+                b.HasIndex("FeeHeadId")
+                    .HasDatabaseName("ix_fee_voucher_lines_fee_head_id");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_fee_voucher_lines_school_id");
+
+                b.HasIndex("VoucherId")
+                    .HasDatabaseName("ix_fee_voucher_lines_voucher_id");
+
+                b.ToTable("fee_voucher_lines");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.Payment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date")
+                    .HasColumnName("date");
+
+                b.Property<Guid?>("FamilyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("family_id");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<bool>("IsReversed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_reversed");
+
+                b.Property<string>("Method")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("method");
+
+                b.Property<string>("ReceiptNo")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("receipt_no");
+
+                b.Property<string>("Reference")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("reference");
+
+                b.Property<string>("Remarks")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("remarks");
+
+                b.Property<string>("ReversalReason")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("reversal_reason");
+
+                b.Property<DateTime?>("ReversedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reversed_at");
+
+                b.Property<string>("ReversedBy")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("reversed_by");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("student_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_payments");
+
+                b.HasIndex("Date")
+                    .HasDatabaseName("ix_payments_date");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_payments_school_id");
+
+                b.HasIndex("StudentId")
+                    .HasDatabaseName("ix_payments_student_id");
+
+                b.HasIndex("SchoolId", "ReceiptNo")
+                    .IsUnique()
+                    .HasDatabaseName("ix_payments_school_id_receipt_no")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("payments");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.PaymentAllocation", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<Guid>("PaymentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("payment_id");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.Property<Guid>("VoucherLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("voucher_line_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_payment_allocations");
+
+                b.HasIndex("PaymentId")
+                    .HasDatabaseName("ix_payment_allocations_payment_id");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_payment_allocations_school_id");
+
+                b.HasIndex("VoucherLineId")
+                    .HasDatabaseName("ix_payment_allocations_voucher_line_id");
+
+                b.ToTable("payment_allocations");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.StudentCharge", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)")
+                    .HasColumnName("description");
+
+                b.Property<Guid?>("FeeHeadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("fee_head_id");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<DateOnly>("Month")
+                    .HasColumnType("date")
+                    .HasColumnName("month");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("student_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_student_charges");
+
+                b.HasIndex("FeeHeadId")
+                    .HasDatabaseName("ix_student_charges_fee_head_id");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_student_charges_school_id");
+
+                b.HasIndex("StudentId", "Month")
+                    .HasDatabaseName("ix_student_charges_student_id_month");
+
+                b.ToTable("student_charges");
             });
 
         modelBuilder.Entity("SchoolMS.Domain.Schools.School", b =>
@@ -1642,6 +2407,158 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Subject");
             });
 
+        modelBuilder.Entity("SchoolMS.Domain.Fees.Concession", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Fees.FeeHead", "FeeHead")
+                    .WithMany()
+                    .HasForeignKey("FeeHeadId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_concessions_fee_heads_fee_head_id");
+
+                b.HasOne("SchoolMS.Domain.Students.Student", "Student")
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_concessions_students_student_id");
+
+                b.Navigation("FeeHead");
+
+                b.Navigation("Student");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeStructure", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Academics.SchoolClass", "Class")
+                    .WithMany()
+                    .HasForeignKey("ClassId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_structures_classes_class_id");
+
+                b.HasOne("SchoolMS.Domain.Fees.FeeHead", "FeeHead")
+                    .WithMany()
+                    .HasForeignKey("FeeHeadId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_structures_fee_heads_fee_head_id");
+
+                b.HasOne("SchoolMS.Domain.Academics.AcademicSession", "Session")
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_structures_academic_sessions_session_id");
+
+                b.Navigation("Class");
+
+                b.Navigation("FeeHead");
+
+                b.Navigation("Session");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeVoucher", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Academics.Section", "Section")
+                    .WithMany()
+                    .HasForeignKey("SectionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_vouchers_sections_section_id");
+
+                b.HasOne("SchoolMS.Domain.Academics.AcademicSession", "Session")
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_vouchers_academic_sessions_session_id");
+
+                b.HasOne("SchoolMS.Domain.Students.Student", "Student")
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_vouchers_students_student_id");
+
+                b.Navigation("Section");
+
+                b.Navigation("Session");
+
+                b.Navigation("Student");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeVoucherLine", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Fees.FeeHead", "FeeHead")
+                    .WithMany()
+                    .HasForeignKey("FeeHeadId")
+                    .HasConstraintName("fk_fee_voucher_lines_fee_heads_fee_head_id");
+
+                b.HasOne("SchoolMS.Domain.Fees.FeeVoucher", "Voucher")
+                    .WithMany("Lines")
+                    .HasForeignKey("VoucherId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fee_voucher_lines_fee_vouchers_voucher_id");
+
+                b.Navigation("FeeHead");
+
+                b.Navigation("Voucher");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.Payment", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Students.Student", "Student")
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_payments_students_student_id");
+
+                b.Navigation("Student");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.PaymentAllocation", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Fees.Payment", "Payment")
+                    .WithMany("Allocations")
+                    .HasForeignKey("PaymentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_payment_allocations_payments_payment_id");
+
+                b.HasOne("SchoolMS.Domain.Fees.FeeVoucherLine", "VoucherLine")
+                    .WithMany()
+                    .HasForeignKey("VoucherLineId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_payment_allocations_fee_voucher_lines_voucher_line_id");
+
+                b.Navigation("Payment");
+
+                b.Navigation("VoucherLine");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.StudentCharge", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Fees.FeeHead", "FeeHead")
+                    .WithMany()
+                    .HasForeignKey("FeeHeadId")
+                    .HasConstraintName("fk_student_charges_fee_heads_fee_head_id");
+
+                b.HasOne("SchoolMS.Domain.Students.Student", "Student")
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_student_charges_students_student_id");
+
+                b.Navigation("FeeHead");
+
+                b.Navigation("Student");
+            });
+
         modelBuilder.Entity("SchoolMS.Domain.Students.Enrollment", b =>
             {
                 b.HasOne("SchoolMS.Domain.Academics.Section", "Section")
@@ -1734,6 +2651,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Sections");
 
                 b.Navigation("Subjects");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.FeeVoucher", b =>
+            {
+                b.Navigation("Lines");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Fees.Payment", b =>
+            {
+                b.Navigation("Allocations");
             });
 
         modelBuilder.Entity("SchoolMS.Domain.Students.Family", b =>

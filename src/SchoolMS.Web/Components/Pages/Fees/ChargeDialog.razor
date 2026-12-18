@@ -1,0 +1,45 @@
+@inject VoucherService Vouchers
+@inject FeeSetupService Setup
+@inject UiHelper Ui
+@inject IClock Clock
+@inject FluentValidation.IValidator<ChargeModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="_model" Validation="Validator.ForMud()">
+            <MudAutocomplete T="string" @bind-Value="_model.Description" For="() => _model.Description" Label="What for" Variant="Variant.Outlined" Class="mb-3"
+                             SearchFunc="@((t, _) => Task.FromResult(Suggestions.Where(s => string.IsNullOrEmpty(t) || s.Contains(t, StringComparison.OrdinalIgnoreCase))))"
+                             CoerceValue AutoFocus />
+            <MudNumericField T="decimal" @bind-Value="_model.Amount" For="() => _model.Amount" Label="Amount (Rs)" Variant="Variant.Outlined" Min="0" Class="mb-3" />
+            <MudDatePicker Label="Bill on the voucher of" Date="_month" DateChanged="@(d => _month = d)" OpenTo="OpenTo.Month" FixDay="1" DateFormat="MMM yyyy" Variant="Variant.Outlined" />
+            <MudText Typo="Typo.body2" Class="muted mt-2">If that month's voucher already exists and is unpaid, it is updated straight away.</MudText>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Add charge</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly string[] Suggestions = ["Fine (discipline)", "Lost library book", "Study trip", "Sports kit", "Uniform", "Stationery", "Damage to school property", "Certificate fee"];
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid StudentId { get; set; }
+    private readonly ChargeModel _model = new();
+    private MudForm _form = default!;
+    private DateTime? _month;
+
+    protected override void OnInitialized()
+    {
+        _model.StudentId = StudentId;
+        _month = new DateTime(Clock.Today.Year, Clock.Today.Month, 1);
+    }
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid || _month is not { } m) return;
+        _model.Month = new DateOnly(m.Year, m.Month, 1);
+        if (await Ui.RunAsync(() => Vouchers.AddChargeAsync(_model), "Charge added.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+}

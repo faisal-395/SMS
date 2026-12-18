@@ -1,0 +1,159 @@
+@page "/fees/vouchers"
+@attribute [Authorize(Policy = Permissions.Fees.View)]
+@inject VoucherService Vouchers
+@inject LookupService Lookups
+@inject StudentService Students
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+
+<PageTitle>Fee vouchers · SchoolMS</PageTitle>
+<PageHeader Title="Fee vouchers" Subtitle="Generate a month's vouchers, then print them class by class." Icon="@Icons.Material.Outlined.ReceiptLong" />
+
+@if (User.HasPermission(Permissions.Fees.Generate))
+{
+    <MudExpansionPanels Elevation="1" Class="mb-4">
+        <MudExpansionPanel Expanded="true">
+            <TitleContent>
+                <div class="d-flex align-center gap-2">
+                    <MudIcon Icon="@Icons.Material.Outlined.AutoAwesome" Color="Color.Primary" />
+                    <MudText Typo="Typo.h6">Generate vouchers</MudText>
+                </div>
+            </TitleContent>
+            <ChildContent>
+                <div class="d-flex gap-3 flex-wrap align-start">
+                    <MudSelect T="Guid" @bind-Value="_genSession" Label="Session" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:150px">
+                        @foreach (var s in _sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+                    </MudSelect>
+                    <MudDatePicker Label="Month" Date="_genMonth" DateChanged="@(d => _genMonth = d)" OpenTo="OpenTo.Month" FixDay="1" DateFormat="MMM yyyy"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px" />
+                    <MudSelect T="Guid" Label="Classes (all if none)" MultiSelection SelectedValues="_genClasses" SelectedValuesChanged="@(v => _genClasses = v.ToList())"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:240px" Clearable
+                               MultiSelectionTextFunc="@(l => l.Count == 0 ? "All classes" : $"{l.Count} class(es)")">
+                        @foreach (var c in _classes) { <MudSelectItem Value="c.Id">@c.Name</MudSelectItem> }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="GenerateAsync" Disabled="_busy" Class="mt-1">
+                        @(_busy ? "Generating…" : "Generate")
+                    </MudButton>
+                </div>
+                <MudText Typo="Typo.body2" Class="muted mt-2">
+                    Safe to run again: unpaid vouchers are refreshed (new admissions, fee changes, charges) and vouchers with any payment are never changed.
+                </MudText>
+                @if (_lastResult is { } r)
+                {
+                    <MudAlert Severity="Severity.Success" Class="mt-3" Dense>
+                        @FeeLabels.Month(_lastMonth): <b>@r.Created</b> created, <b>@r.Updated</b> refreshed, <b>@r.KeptPaid</b> kept (already paid), <b>@r.Skipped</b> with nothing to bill.
+                    </MudAlert>
+                }
+            </ChildContent>
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+}
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    <MudSelect T="DateOnly?" Value="_month" ValueChanged="MonthChanged" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:150px">
+        @foreach (var m in _months) { <MudSelectItem T="DateOnly?" Value="m">@FeeLabels.Month(m)</MudSelectItem> }
+    </MudSelect>
+    <SectionPicker @bind-ClassId="_classId" @bind-ClassId:after="ReloadAsync" @bind-SectionId="_sectionId" @bind-SectionId:after="ReloadAsync" AllowEmpty />
+    <MudSelect T="VoucherStatus?" @bind-Value="_status" @bind-Value:after="ReloadAsync" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:160px">
+        <MudSelectItem T="VoucherStatus?" Value="VoucherStatus.Unpaid">Unpaid</MudSelectItem>
+        <MudSelectItem T="VoucherStatus?" Value="VoucherStatus.PartiallyPaid">Partially paid</MudSelectItem>
+        <MudSelectItem T="VoucherStatus?" Value="VoucherStatus.Paid">Paid</MudSelectItem>
+    </MudSelect>
+    <MudTextField T="string" @bind-Value="_search" @bind-Value:after="ReloadAsync" Placeholder="Voucher no, adm. no or name" DebounceInterval="350" Immediate Clearable
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:240px" />
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" Href="@PrintUrl" Target="_blank" Disabled="@(_month is null)">
+        Print @(_sectionId is not null ? "section" : _classId is not null ? "class" : "all")
+    </MudButton>
+</MudPaper>
+
+<MudDataGrid @ref="_grid" T="VoucherRow" ServerData="LoadAsync" Hover Dense Elevation="1" RowsPerPage="50" SortMode="SortMode.Single"
+             RowClick="@(e => OpenAsync(e.Item))" RowClass="clickable-row">
+    <Columns>
+        <PropertyColumn Property="x => x.VoucherNo" Title="Voucher" />
+        <PropertyColumn Property="x => x.Month" Title="Month"><CellTemplate>@FeeLabels.Month(context.Item.Month)</CellTemplate></PropertyColumn>
+        <TemplateColumn Title="Student" SortBy="x => x.StudentName">
+            <CellTemplate><b>@context.Item.StudentName</b> <span class="muted">· @context.Item.AdmissionNo</span></CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.ClassLabel" Title="Class" Sortable="false" />
+        <TemplateColumn Title="Due" Sortable="false"><CellTemplate>@context.Item.DueDate.ToString("dd MMM")</CellTemplate></TemplateColumn>
+        <TemplateColumn Title="Amount" Sortable="false" HeaderClass="text-right" CellClass="text-right"><CellTemplate>@Money.Format(context.Item.Total)</CellTemplate></TemplateColumn>
+        <TemplateColumn Title="Paid" Sortable="false" HeaderClass="text-right" CellClass="text-right"><CellTemplate>@Money.Format(context.Item.Paid)</CellTemplate></TemplateColumn>
+        <TemplateColumn Title="Status" Sortable="false"><CellTemplate><VoucherStatusChip Status="context.Item.Status" Overdue="@(context.Item.Balance > 0 && context.Item.DueDate < Clock.Today)" /></CellTemplate></TemplateColumn>
+        <TemplateColumn Sortable="false" CellStyle="text-align:right">
+            <CellTemplate>
+                <MudIconButton Icon="@Icons.Material.Outlined.Print" Size="Size.Small" Href="@($"/fees/vouchers.pdf?ids={context.Item.Id}")" Target="_blank" title="Print" />
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <EmptyState Icon="@Icons.Material.Outlined.ReceiptLong" Title="No vouchers" Text="Generate the month's vouchers above, or change the filters." />
+    </NoRecordsContent>
+    <PagerContent><MudDataGridPager T="VoucherRow" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<VoucherRow> _grid = default!;
+    private IReadOnlyList<LookupItem> _sessions = [], _classes = [];
+    private IReadOnlyList<DateOnly> _months = [];
+    private Guid _genSession;
+    private DateTime? _genMonth;
+    private IReadOnlyCollection<Guid> _genClasses = [];
+    private GenerateResult? _lastResult;
+    private DateOnly _lastMonth;
+    private bool _busy;
+
+    private DateOnly? _month;
+    private Guid? _classId, _sectionId;
+    private VoucherStatus? _status;
+    private string? _search;
+
+    private string PrintUrl => _month is { } m
+        ? $"/fees/vouchers.pdf?month={m:yyyy-MM}" + (_sectionId is { } s ? $"&sectionId={s}" : _classId is { } c ? $"&classId={c}" : "")
+        : "#";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessions = await Lookups.SessionsAsync();
+        _classes = await Lookups.ClassesAsync();
+        _genSession = await Students.ActiveSessionIdAsync() ?? _sessions.FirstOrDefault()?.Id ?? Guid.Empty;
+        var today = Clock.Today;
+        _genMonth = new DateTime(today.Year, today.Month, 1);
+        _months = await Vouchers.MonthsAsync();
+        _month = _months.FirstOrDefault() is { } latest && latest != default ? latest : null;
+    }
+
+    private async Task<GridData<VoucherRow>> LoadAsync(GridState<VoucherRow> state, CancellationToken ct)
+    {
+        var sort = state.SortDefinitions.FirstOrDefault();
+        var result = await Vouchers.ListAsync(new VoucherFilter(_month, _classId, _sectionId, _status, _search),
+            new PageRequest(state.Page, state.PageSize, sort?.SortBy, sort?.Descending ?? false), ct);
+        return new GridData<VoucherRow> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task ReloadAsync() => _grid.ReloadServerData();
+    private async Task MonthChanged(DateOnly? m) { _month = m; await ReloadAsync(); }
+
+    private async Task GenerateAsync()
+    {
+        if (_genMonth is not { } d) return;
+        var month = new DateOnly(d.Year, d.Month, 1);
+        _busy = true;
+        var result = await Ui.RunAsync(() => Vouchers.GenerateAsync(new GenerateRequest(_genSession, month, _genClasses.Count > 0 ? _genClasses : null)));
+        _busy = false;
+        if (result is null) return;
+        _lastResult = result;
+        _lastMonth = month;
+        _months = await Vouchers.MonthsAsync();
+        _month = month;
+        await ReloadAsync();
+    }
+
+    private async Task OpenAsync(VoucherRow row)
+    {
+        if (await Dialogs.OpenAsync<VoucherDialog>($"Voucher {row.VoucherNo}", new() { { d => d.VoucherId, row.Id } }, DialogExtensions.Medium))
+            await ReloadAsync();
+    }
+}

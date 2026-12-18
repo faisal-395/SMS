@@ -1,5 +1,6 @@
 using SchoolMS.Application.Academics;
 using SchoolMS.Application.Abstractions;
+using SchoolMS.Application.Fees;
 using SchoolMS.Application.Staffing;
 using SchoolMS.Application.Students;
 using SchoolMS.Infrastructure.Excel;
@@ -30,6 +31,12 @@ public static class Services
         new(f, f.User, new FixedResults(results ?? new Dictionary<Guid, bool>()));
 
     public static StudentImportService Import(TestFactory f) => new(f, f.User, new ExcelService(), Students(f), new LookupService(f));
+
+    public static FeeSetupService FeeSetup(TestFactory f) => new(f, f.User, new FeeHeadValidator(), new FeeSettingsValidator(), new ConcessionValidator());
+    public static VoucherService Vouchers(TestFactory f) => new(f, f.User, new SequenceGenerator(f.CurrentSchool), f.Clock, new ChargeValidator());
+    public static FeeCollectionService Collection(TestFactory f) => new(f, f.User, new SequenceGenerator(f.CurrentSchool), f.Clock, new PaymentValidator());
+    public static FeeReportService FeeReports(TestFactory f) => new(f, f.User, new ExcelService(), f.Clock);
+    public static FeeBalanceProvider Balance(TestFactory f) => new(f);
 
     private sealed class FixedBalance(decimal dues) : IStudentBalanceProvider
     {

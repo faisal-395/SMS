@@ -1,0 +1,70 @@
+@page "/fees/concessions"
+@attribute [Authorize(Policy = Permissions.Fees.View)]
+@inject FeeSetupService Setup
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject NavigationManager Nav
+
+<PageTitle>Concessions · SchoolMS</PageTitle>
+<PageHeader Title="Concessions" Subtitle="Per-student discounts. The automatic sibling rule is set in Fee settings." Icon="@Icons.Material.Outlined.Discount">
+    @if (_canEdit)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">New concession</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 align-center flex-wrap">
+    <MudTextField T="string" @bind-Value="_search" Immediate Placeholder="Filter by student, head or reason" Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:360px" />
+    <MudSpacer />
+    <MudText Class="muted">@Visible.Count() concession(s)</MudText>
+</MudPaper>
+
+<MudTable Items="Visible" Hover Dense Elevation="1" RowClassFunc="@((_, _) => "clickable-row")" OnRowClick="@((TableRowClickEventArgs<ConcessionRow> e) => Nav.NavigateTo($"/students/{e.Item!.StudentId}"))">
+    <HeaderContent>
+        <MudTh>Student</MudTh><MudTh>Class</MudTh><MudTh>Fee head</MudTh><MudTh>Concession</MudTh><MudTh>Reason</MudTh><MudTh>Valid until</MudTh><MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd><b>@context.StudentName</b> <span class="muted">· @context.AdmissionNo</span></MudTd>
+        <MudTd>@context.ClassLabel</MudTd>
+        <MudTd>@context.FeeHead</MudTd>
+        <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Text">@context.ValueLabel</MudChip></MudTd>
+        <MudTd>@context.Reason @(context.Note is null ? "" : $"— {context.Note}")</MudTd>
+        <MudTd>@(context.ValidUntil?.ToString("dd MMM yyyy") ?? "—")</MudTd>
+        <MudTd Style="text-align:right" @onclick:stopPropagation="true">
+            @if (_canEdit)
+            {
+                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => EditAsync(context))" />
+                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAsync(context))" />
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Discount" Title="No concessions" Text="Add one for staff children, orphans, merit scholarships and so on." /></NoRecordsContent>
+</MudTable>
+
+@code {
+    private IReadOnlyList<ConcessionRow> _rows = [];
+    private string? _search;
+    private bool _canEdit;
+
+    private IEnumerable<ConcessionRow> Visible => string.IsNullOrWhiteSpace(_search) ? _rows : _rows.Where(r =>
+        $"{r.StudentName} {r.AdmissionNo} {r.FeeHead} {r.Reason} {r.Note}".Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.Fees.Setup);
+        _rows = await Setup.ListConcessionsAsync();
+    }
+
+    private async Task EditAsync(ConcessionRow? row)
+    {
+        if (await ConcessionDialog.OpenAsync(Dialogs, row, null)) _rows = await Setup.ListConcessionsAsync();
+    }
+
+    private async Task DeleteAsync(ConcessionRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Remove concession", $"Remove the {row.FeeHead} concession for {row.StudentName}? Vouchers already generated keep it.", "Remove")) return;
+        if (await Ui.RunAsync(() => Setup.DeleteConcessionAsync(row.Id), "Concession removed.")) _rows = await Setup.ListConcessionsAsync();
+    }
+}

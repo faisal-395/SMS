@@ -17,6 +17,7 @@ public static partial class DevSeeder
         var ctx = new SeedContext();
         await SeedAcademicsAsync(sp, factory, ctx, ct);
         await SeedStudentsAsync(sp, factory, school, ctx, ct);
+        await SeedFeesAsync(sp, ctx, ct);
     }
 
     /// <summary>Ids created by earlier seeding steps, used by later ones.</summary>

@@ -1,0 +1,32 @@
+@inject FeeSetupService Setup
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudSelect T="Guid" @bind-Value="_from" Label="Copy from session" Variant="Variant.Outlined" Class="mb-3">
+            @foreach (var s in Sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+        </MudSelect>
+        <MudNumericField T="decimal" @bind-Value="_increase" Label="Increase by (%)" Variant="Variant.Outlined" Min="0" Max="100"
+                         HelperText="New amounts are rounded to the nearest Rs 10. Use 0 to copy as is." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CopyAsync" Disabled="@(_from == Guid.Empty)">Copy</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid TargetSessionId { get; set; }
+    [Parameter] public IReadOnlyList<LookupItem> Sessions { get; set; } = [];
+    private Guid _from;
+    private decimal _increase = 10;
+
+    protected override void OnInitialized() => _from = Sessions.FirstOrDefault()?.Id ?? Guid.Empty;
+
+    private async Task CopyAsync()
+    {
+        var n = await Ui.RunAsync(() => Setup.CopyStructureAsync(_from, TargetSessionId, _increase));
+        if (n > 0) { Ui.Success($"{n} amounts copied."); Dialog.Close(DialogResult.Ok(true)); }
+    }
+}

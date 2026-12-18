@@ -1,0 +1,44 @@
+@inject FeeSetupService Setup
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<FeeHeadModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="Validator.ForMud()">
+            <MudTextField @bind-Value="Model.Name" For="() => Model.Name" Label="Name" Variant="Variant.Outlined" AutoFocus Class="mb-3" />
+            <MudText Typo="Typo.subtitle2" Class="mb-1">How often</MudText>
+            <MudRadioGroup T="FeeFrequency" @bind-Value="Model.Frequency" Class="mb-2">
+                <MudRadio Value="FeeFrequency.Monthly" Color="Color.Primary">Every month</MudRadio>
+                <MudRadio Value="FeeFrequency.OneTime" Color="Color.Primary">Once (on admission)</MudRadio>
+                <MudRadio Value="FeeFrequency.Annual" Color="Color.Primary">Once a year</MudRadio>
+                <MudRadio Value="FeeFrequency.CustomMonths" Color="Color.Primary">Selected months</MudRadio>
+            </MudRadioGroup>
+            @if (Model.Frequency is FeeFrequency.CustomMonths or FeeFrequency.Annual)
+            {
+                <MudText Typo="Typo.body2" Class="muted mb-1">@(Model.Frequency == FeeFrequency.Annual ? "Month to charge (leave empty for the session's first month)" : "Months to charge")</MudText>
+                <MudChipSet T="int" SelectedValues="Model.Months" SelectedValuesChanged="@(v => Model.Months = v.ToList())" SelectionMode="@(Model.Frequency == FeeFrequency.Annual ? SelectionMode.ToggleSelection : SelectionMode.MultiSelection)" CheckMark Size="Size.Small" Color="Color.Primary">
+                    @for (var i = 1; i <= 12; i++) { var m = i; <MudChip T="int" Value="m" Text="@FeeLabels.MonthNames[m - 1]" /> }
+                </MudChipSet>
+            }
+            <MudSwitch T="bool" @bind-Value="Model.SiblingDiscount" Color="Color.Primary" Label="Sibling discount applies (usually only tuition)" Class="mt-3" />
+            <MudSwitch T="bool" @bind-Value="Model.IsActive" Color="Color.Success" Label="Active" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public FeeHeadModel Model { get; set; } = default!;
+    private MudForm _form = default!;
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (await Ui.RunAsync(() => Setup.SaveHeadAsync(Model), "Fee head saved.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+}

@@ -37,6 +37,7 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser user, ICurrentSchoo
 
         foreach (var entry in context.ChangeTracker.Entries<BaseEntity>().ToList())
         {
+            if (entry.Entity is IAppendOnly) GuardAppendOnly(entry);
             switch (entry.State)
             {
                 case EntityState.Added:
@@ -63,6 +64,18 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser user, ICurrentSchoo
         }
 
         if (logs.Count > 0) context.Set<AuditLog>().AddRange(logs);
+    }
+
+    private static void GuardAppendOnly(EntityEntry<BaseEntity> entry)
+    {
+        if (entry.State == EntityState.Deleted)
+            throw new InvalidOperationException($"{entry.Metadata.ClrType.Name} rows cannot be deleted.");
+        if (entry.State != EntityState.Modified) return;
+        var allowed = (IReadOnlySet<string>)entry.Metadata.ClrType
+            .GetProperty("AllowedUpdates", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var changed = entry.Properties.Where(p => p.IsModified && !allowed.Contains(p.Metadata.Name)).Select(p => p.Metadata.Name).ToList();
+        if (changed.Count > 0)
+            throw new InvalidOperationException($"{entry.Metadata.ClrType.Name} rows cannot be edited ({string.Join(", ", changed)}).");
     }
 
     private static readonly HashSet<string> SkipProps =

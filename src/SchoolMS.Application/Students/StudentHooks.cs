@@ -13,11 +13,6 @@ public interface IPromotionResultProvider
     Task<IReadOnlyDictionary<Guid, bool>> GetResultsAsync(Guid sessionId, Guid sectionId, CancellationToken ct = default);
 }
 
-internal sealed class NoBalanceProvider : IStudentBalanceProvider
-{
-    public Task<decimal> GetOutstandingAsync(Guid studentId, CancellationToken ct = default) => Task.FromResult(0m);
-}
-
 internal sealed class NoResultProvider : IPromotionResultProvider
 {
     public Task<IReadOnlyDictionary<Guid, bool>> GetResultsAsync(Guid sessionId, Guid sectionId, CancellationToken ct = default) =>

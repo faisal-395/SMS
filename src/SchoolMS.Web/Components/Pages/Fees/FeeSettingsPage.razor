@@ -1,0 +1,77 @@
+@page "/fees/settings"
+@attribute [Authorize(Policy = Permissions.Fees.Setup)]
+@inject FeeSetupService Setup
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<FeeSettingsModel> Validator
+
+<PageTitle>Fee settings · SchoolMS</PageTitle>
+<PageHeader Title="Fee settings" Subtitle="Due date, late fine, sibling discount and what prints on the voucher." Icon="@Icons.Material.Outlined.Tune" />
+
+@if (_model is not null)
+{
+    <MudForm @ref="_form" Model="_model" Validation="Validator.ForMud()">
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-5 mb-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">Due date & late fine</MudText>
+                    <MudNumericField T="int" @bind-Value="_model.DueDay" For="() => _model.DueDay" Label="Due day of the month" Variant="Variant.Outlined" Min="1" Max="28" Class="mb-3" />
+                    <MudSelect T="LateFineKind" @bind-Value="_model.LateFineKind" Label="Late fine" Variant="Variant.Outlined" Class="mb-3">
+                        <MudSelectItem Value="LateFineKind.None">No late fine</MudSelectItem>
+                        <MudSelectItem Value="LateFineKind.Fixed">Fixed amount per voucher</MudSelectItem>
+                        <MudSelectItem Value="LateFineKind.PerDay">Per day, up to a maximum</MudSelectItem>
+                    </MudSelect>
+                    @if (_model.LateFineKind != LateFineKind.None)
+                    {
+                        <div class="d-flex gap-3">
+                            <MudNumericField T="decimal" @bind-Value="_model.LateFineAmount" Label="@(_model.LateFineKind == LateFineKind.PerDay ? "Fine per day (Rs)" : "Fine (Rs)")" Variant="Variant.Outlined" Min="0" />
+                            @if (_model.LateFineKind == LateFineKind.PerDay)
+                            {
+                                <MudNumericField T="decimal" @bind-Value="_model.LateFineCap" Label="Maximum (Rs, 0 = none)" Variant="Variant.Outlined" Min="0" />
+                            }
+                        </div>
+                    }
+                    <MudText Typo="Typo.body2" Class="muted mt-2">The fine is added when a payment is received after the due date, once per voucher.</MudText>
+                </MudPaper>
+                <MudPaper Class="pa-5 mb-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">Siblings</MudText>
+                    <MudSwitch T="bool" @bind-Value="_model.SiblingRuleEnabled" Color="Color.Primary" Label="Give an automatic sibling discount" />
+                    @if (_model.SiblingRuleEnabled)
+                    {
+                        <div class="d-flex gap-3 mt-2">
+                            <MudNumericField T="decimal" @bind-Value="_model.SecondChildPercent" Label="2nd child (%)" Variant="Variant.Outlined" Min="0" Max="100" />
+                            <MudNumericField T="decimal" @bind-Value="_model.ThirdChildPercent" Label="3rd child onwards (%)" Variant="Variant.Outlined" Min="0" Max="100" />
+                        </div>
+                        <MudText Typo="Typo.body2" Class="muted mt-2">Children are ranked eldest first. Applies to heads marked "Sibling discount".</MudText>
+                    }
+                    <MudSwitch T="bool" @bind-Value="_model.FamilyVouchers" Color="Color.Primary" Label="Print one combined voucher per family" Class="mt-3" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-5 mb-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">Printed on vouchers</MudText>
+                    <MudTextField @bind-Value="_model.BankName" Label="Bank name" Variant="Variant.Outlined" Class="mb-3" Placeholder="e.g. Meezan Bank, Gulberg branch" />
+                    <MudTextField @bind-Value="_model.AccountTitle" Label="Account title" Variant="Variant.Outlined" Class="mb-3" />
+                    <MudTextField @bind-Value="_model.AccountNo" Label="Account no. / IBAN" Variant="Variant.Outlined" Class="mb-3" />
+                    <MudTextField @bind-Value="_model.VoucherNote" Label="Footer note" Variant="Variant.Outlined" Lines="3" Counter="300" MaxLength="300"
+                                  Placeholder="e.g. Fee once paid is not refundable." />
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+        <div class="d-flex justify-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Save settings</MudButton>
+        </div>
+    </MudForm>
+}
+
+@code {
+    private FeeSettingsModel? _model;
+    private MudForm _form = default!;
+
+    protected override async Task OnInitializedAsync() => _model = await Setup.GetSettingsAsync();
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (_form.IsValid) await Ui.RunAsync(() => Setup.SaveSettingsAsync(_model!), "Fee settings saved.");
+    }
+}

@@ -1,0 +1,74 @@
+@inject VoucherService Vouchers
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+
+<MudDialog>
+    <DialogContent>
+        @if (_v is null)
+        {
+            <MudProgressLinear Indeterminate />
+        }
+        else
+        {
+            var v = _v.Voucher;
+            <div class="d-flex flex-wrap gap-4 mb-3">
+                <div><div class="muted">Student</div><b>@v.StudentName</b> · @v.AdmissionNo</div>
+                <div><div class="muted">Class</div>@v.ClassLabel</div>
+                <div><div class="muted">Month</div>@FeeLabels.Month(v.Month)</div>
+                <div><div class="muted">Due</div>@v.DueDate.ToString("dd MMM yyyy")</div>
+                <div><div class="muted">Status</div><VoucherStatusChip Status="v.Status" Overdue="@(v.Balance > 0 && v.DueDate < Clock.Today)" /></div>
+            </div>
+            <MudSimpleTable Dense Elevation="0" Bordered>
+                <thead><tr><th>Particulars</th><th class="text-right">Amount</th><th class="text-right">Discount</th><th class="text-right">Net</th><th class="text-right">Paid</th></tr></thead>
+                <tbody>
+                    @foreach (var l in _v.Lines)
+                    {
+                        <tr>
+                            <td>@l.Description @if (l.Kind == VoucherLineKind.Fine) { <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Text">fine</MudChip> }</td>
+                            <td class="text-right">@Money.Format(l.Amount)</td>
+                            <td class="text-right">@(l.Discount == 0 ? "" : Money.Format(l.Discount))</td>
+                            <td class="text-right">@Money.Format(l.Net)</td>
+                            <td class="text-right">@Money.Format(l.Paid)</td>
+                        </tr>
+                    }
+                    <tr><th colspan="3">Total</th><th class="text-right">@Money.Format(v.Total)</th><th class="text-right">@Money.Format(v.Paid)</th></tr>
+                </tbody>
+            </MudSimpleTable>
+            <MudText Class="mt-3">Balance on this voucher: <b>@Money.Format(v.Balance)</b>
+                @if (_v.ArrearsAtIssue > 0) { <span class="muted"> · arrears printed when issued: @Money.Format(_v.ArrearsAtIssue)</span> }
+            </MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (_v is { } d)
+        {
+            @if (d.Voucher.Paid == 0 && User.HasPermission(Permissions.Fees.Generate))
+            {
+                <MudButton Color="Color.Error" OnClick="CancelVoucherAsync" StartIcon="@Icons.Material.Outlined.Block">Cancel voucher</MudButton>
+            }
+            <MudSpacer />
+            <MudButton Href="@($"/students/{d.Voucher.StudentId}")">Open student</MudButton>
+            @if (d.Voucher.Balance > 0 && User.HasPermission(Permissions.Fees.Collect))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@($"/fees/collect?student={d.Voucher.StudentId}")" StartIcon="@Icons.Material.Outlined.Payments">Collect</MudButton>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"/fees/vouchers.pdf?ids={VoucherId}")" Target="_blank" StartIcon="@Icons.Material.Filled.Print">Print</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid VoucherId { get; set; }
+    private VoucherDetail? _v;
+
+    protected override async Task OnInitializedAsync() => _v = await Vouchers.GetAsync(VoucherId);
+
+    private async Task CancelVoucherAsync()
+    {
+        if (!await Dialogs.ConfirmAsync("Cancel voucher", "Cancel this voucher? You can generate the month again later.", "Cancel voucher")) return;
+        if (await Ui.RunAsync(() => Vouchers.CancelAsync(VoucherId), "Voucher cancelled.")) Dialog.Close(DialogResult.Ok(true));
+    }
+}

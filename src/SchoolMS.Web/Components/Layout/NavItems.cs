@@ -29,6 +29,18 @@ public static class NavItems
             new("Import from Excel", "/students/import", Icons.Material.Outlined.UploadFile, Permissions.Students.Import),
             new("Promotion", "/students/promotion", Icons.Material.Outlined.Upgrade, Permissions.Students.Promote),
         ]),
+        new("Fees", Icons.Material.Outlined.Payments,
+        [
+            new("Collect fee", "/fees/collect", Icons.Material.Outlined.PointOfSale, Permissions.Fees.Collect),
+            new("Vouchers", "/fees/vouchers", Icons.Material.Outlined.ReceiptLong, Permissions.Fees.View),
+            new("Defaulters", "/fees/reports/defaulters", Icons.Material.Outlined.WarningAmber, Permissions.Fees.Reports),
+            new("Collection report", "/fees/reports/collection", Icons.Material.Outlined.Summarize, Permissions.Fees.Reports),
+            new("Monthly summary", "/fees/reports/summary", Icons.Material.Outlined.Insights, Permissions.Fees.Reports),
+            new("Concessions", "/fees/concessions", Icons.Material.Outlined.Discount, Permissions.Fees.View),
+            new("Fee structure", "/fees/structure", Icons.Material.Outlined.TableChart, Permissions.Fees.View),
+            new("Fee heads", "/fees/heads", Icons.Material.Outlined.Category, Permissions.Fees.View),
+            new("Fee settings", "/fees/settings", Icons.Material.Outlined.Tune, Permissions.Fees.Setup),
+        ]),
         new("Staff & payroll", Icons.Material.Outlined.Badge,
         [
             new("Staff", "/staff", Icons.Material.Outlined.Badge, Permissions.Staff.View, Exact: true),

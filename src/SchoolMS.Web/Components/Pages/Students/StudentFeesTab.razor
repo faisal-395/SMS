@@ -1,6 +1,153 @@
-@* Filled in by a later phase. *@
-<MudText Class="muted">Fees will appear here.</MudText>
+@using SchoolMS.Application.Fees
+@using SchoolMS.Domain.Fees
+@using SchoolMS.Web.Components.Pages.Fees
+@inject VoucherService Vouchers
+@inject FeeReportService Reports
+@inject FeeSetupService Setup
+@inject IStudentBalanceProvider Balance
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+
+@if (!User.HasPermission(Permissions.Fees.View))
+{
+    <MudText Class="muted">You do not have access to fee records.</MudText>
+}
+else
+{
+    <div class="d-flex align-center gap-3 flex-wrap mb-4">
+        <div>
+            <div class="muted">Outstanding</div>
+            <div class="stat-value @(_outstanding > 0 ? "text-error" : "")">@Money.Format(_outstanding)</div>
+        </div>
+        <MudSpacer />
+        @if (User.HasPermission(Permissions.Fees.Setup))
+        {
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Discount" OnClick="AddConcessionAsync">Concession</MudButton>
+        }
+        @if (User.HasPermission(Permissions.Fees.Generate))
+        {
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.AddCard" OnClick="AddChargeAsync">Add charge</MudButton>
+        }
+        @if (_outstanding > 0 && User.HasPermission(Permissions.Fees.Collect))
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Payments" Href="@($"/fees/collect?student={StudentId}")">Collect fee</MudButton>
+        }
+    </div>
+
+    <MudTabs Elevation="0" Rounded TabPanelsClass="pt-3" Outlined>
+        <MudTabPanel Text="Vouchers">
+            <MudSimpleTable Dense Hover Elevation="0">
+                <thead><tr><th>Month</th><th>Voucher</th><th>Due</th><th class="text-right">Amount</th><th class="text-right">Paid</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var v in _vouchers)
+                    {
+                        <tr>
+                            <td><b>@FeeLabels.Month(v.Month)</b></td>
+                            <td>@v.VoucherNo</td>
+                            <td>@v.DueDate.ToString("dd MMM yyyy")</td>
+                            <td class="text-right">@Money.Format(v.Total)</td>
+                            <td class="text-right">@Money.Format(v.Paid)</td>
+                            <td><VoucherStatusChip Status="v.Status" Overdue="@(v.Balance > 0 && v.DueDate < Clock.Today)" /></td>
+                            <td class="text-right"><MudIconButton Icon="@Icons.Material.Outlined.Print" Size="Size.Small" Href="@($"/fees/vouchers.pdf?ids={v.Id}")" Target="_blank" /></td>
+                        </tr>
+                    }
+                    @if (_vouchers.Count == 0) { <tr><td colspan="7" class="muted">No vouchers yet.</td></tr> }
+                </tbody>
+            </MudSimpleTable>
+        </MudTabPanel>
+        <MudTabPanel Text="Ledger">
+            <MudSimpleTable Dense Hover Elevation="0">
+                <thead><tr><th>Date</th><th>Details</th><th>Ref</th><th class="text-right">Debit</th><th class="text-right">Credit</th><th class="text-right">Balance</th></tr></thead>
+                <tbody>
+                    @foreach (var e in _ledger)
+                    {
+                        <tr>
+                            <td>@e.Date.ToString("dd MMM yyyy")</td>
+                            <td>@e.Description</td>
+                            <td class="muted">@e.Reference</td>
+                            <td class="text-right">@(e.Debit == 0 ? "" : Money.Format(e.Debit))</td>
+                            <td class="text-right text-success">@(e.Credit == 0 ? "" : Money.Format(e.Credit))</td>
+                            <td class="text-right"><b>@Money.Format(e.Balance)</b></td>
+                        </tr>
+                    }
+                    @if (_ledger.Count == 0) { <tr><td colspan="6" class="muted">No entries.</td></tr> }
+                </tbody>
+            </MudSimpleTable>
+        </MudTabPanel>
+        <MudTabPanel Text="@($"Concessions ({_concessions.Count})")">
+            @foreach (var c in _concessions)
+            {
+                <div class="d-flex align-center gap-2 py-1">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Text">@c.ValueLabel</MudChip>
+                    <span class="flex-grow-1"><b>@c.FeeHead</b> · @c.Reason @(c.Note is null ? "" : $"— {c.Note}") @(c.ValidUntil is { } u ? $"(until {u:dd MMM yyyy})" : "")</span>
+                    @if (User.HasPermission(Permissions.Fees.Setup))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteConcessionAsync(c))" />
+                    }
+                </div>
+            }
+            @if (_concessions.Count == 0) { <MudText Class="muted">No concessions. The automatic sibling discount (if any) is applied on vouchers.</MudText> }
+        </MudTabPanel>
+        <MudTabPanel Text="@($"Charges ({_charges.Count})")">
+            @foreach (var c in _charges)
+            {
+                <div class="d-flex align-center gap-2 py-1">
+                    <span class="flex-grow-1"><b>@c.Description</b> · @FeeLabels.Month(c.Month) @(c.VoucherNo is null ? "(not billed yet)" : $"· on {c.VoucherNo}")</span>
+                    <b>@Money.Format(c.Amount)</b>
+                    @if (!c.Locked && User.HasPermission(Permissions.Fees.Generate))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteChargeAsync(c))" />
+                    }
+                </div>
+            }
+            @if (_charges.Count == 0) { <MudText Class="muted">No one-off charges.</MudText> }
+        </MudTabPanel>
+    </MudTabs>
+}
 
 @code {
     [Parameter] public Guid StudentId { get; set; }
+    private decimal _outstanding;
+    private IReadOnlyList<VoucherRow> _vouchers = [];
+    private IReadOnlyList<LedgerEntry> _ledger = [];
+    private IReadOnlyList<ConcessionRow> _concessions = [];
+    private IReadOnlyList<ChargeRow> _charges = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (User.HasPermission(Permissions.Fees.View)) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _outstanding = await Balance.GetOutstandingAsync(StudentId);
+        _vouchers = (await Vouchers.ListAsync(new VoucherFilter(StudentId: StudentId), new PageRequest(0, 100))).Items;
+        _ledger = await Reports.LedgerAsync(StudentId);
+        _concessions = await Setup.ListConcessionsAsync(StudentId);
+        _charges = await Vouchers.ListChargesAsync(StudentId);
+    }
+
+    private async Task AddConcessionAsync()
+    {
+        if (await ConcessionDialog.OpenAsync(Dialogs, null, StudentId)) await LoadAsync();
+    }
+
+    private async Task DeleteConcessionAsync(ConcessionRow c)
+    {
+        if (!await Dialogs.ConfirmAsync("Remove concession", $"Remove the {c.FeeHead} concession?", "Remove")) return;
+        if (await Ui.RunAsync(() => Setup.DeleteConcessionAsync(c.Id), "Concession removed.")) await LoadAsync();
+    }
+
+    private async Task AddChargeAsync()
+    {
+        if (await Dialogs.OpenAsync<ChargeDialog>("Add a one-off charge", new() { { d => d.StudentId, StudentId } })) await LoadAsync();
+    }
+
+    private async Task DeleteChargeAsync(ChargeRow c)
+    {
+        if (!await Dialogs.ConfirmAsync("Remove charge", $"Remove '{c.Description}'?", "Remove")) return;
+        if (await Ui.RunAsync(() => Vouchers.DeleteChargeAsync(c.Id), "Charge removed.")) await LoadAsync();
+    }
 }

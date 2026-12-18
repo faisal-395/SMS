@@ -110,6 +110,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAppEndpoints();
 app.MapStudentEndpoints();
+app.MapFeeEndpoints();
 
 app.Run();
 

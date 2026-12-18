@@ -62,3 +62,21 @@ h1:focus, h1:focus-visible { outline: none; }
 .empty-state { text-align: center; padding: 48px 16px; }
 .master-list .mud-list-item.selected { background: rgba(30,95,168,.1); border-left: 3px solid var(--mud-palette-primary); }
 .logo-preview { width: 120px; height: 120px; object-fit: contain; border: 1px dashed #cbd5e1; border-radius: 12px; background: #fff; padding: 6px; }
+
+/* ---- Fees ---- */
+.text-right { text-align: right !important; }
+.text-error { color: var(--mud-palette-error) !important; }
+.text-success { color: var(--mud-palette-success) !important; }
+.stat-value { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.reversed { text-decoration: line-through; opacity: .65; }
+.fee-grid { border-collapse: collapse; width: 100%; }
+.fee-grid th, .fee-grid td { padding: 6px 10px; border-bottom: 1px solid var(--mud-palette-lines-default); text-align: left; vertical-align: middle; }
+.fee-grid thead th { background: var(--mud-palette-background-gray); position: sticky; top: 0; z-index: 1; font-size: .85rem; }
+.fee-grid td:first-child, .fee-grid th:first-child { position: sticky; left: 0; background: var(--mud-palette-surface); z-index: 2; white-space: nowrap; }
+.fee-grid .num { text-align: right; white-space: nowrap; }
+.fee-grid .mud-input-control { margin: 0; }
+.sticky-actions { position: sticky; bottom: 0; z-index: 3; background: var(--mud-palette-background); padding: 10px 0; }
+.dues-summary { display: flex; gap: 24px; justify-content: flex-end; flex-wrap: wrap; border-top: 1px solid var(--mud-palette-lines-default); padding-top: 12px; }
+.dues-summary > div { display: flex; flex-direction: column; align-items: flex-end; }
+.dues-summary .total b { font-size: 1.5rem; color: var(--mud-palette-primary); }
+.amount-field input { font-size: 1.4rem !important; font-weight: 600; }

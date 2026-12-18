@@ -1,0 +1,28 @@
+@inject FeeCollectionService Collection
+
+<MudDialog>
+    <DialogContent>
+        @if (_p is not null)
+        {
+            <div class="text-center py-2">
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Style="font-size:56px" />
+                <MudText Typo="Typo.h5" Class="mt-2">@Money.Format(_p.Amount)</MudText>
+                <MudText Class="muted">received from @_p.StudentName · @FeeLabels.Method(_p.Method)</MudText>
+                <MudText Class="mt-2">Receipt <b>@_p.ReceiptNo</b></MudText>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Close(DialogResult.Ok(true)))">Done</MudButton>
+        <MudButton Variant="Variant.Outlined" Href="@($"/fees/receipts/{PaymentId}.pdf?thermal=true")" Target="_blank" StartIcon="@Icons.Material.Outlined.Receipt">Thermal 80 mm</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"/fees/receipts/{PaymentId}.pdf")" Target="_blank" StartIcon="@Icons.Material.Filled.Print">Print receipt</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid PaymentId { get; set; }
+    private PaymentRow? _p;
+
+    protected override async Task OnInitializedAsync() => _p = await Collection.GetPaymentAsync(PaymentId);
+}

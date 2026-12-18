@@ -1,0 +1,113 @@
+@page "/fees/structure"
+@attribute [Authorize(Policy = Permissions.Fees.View)]
+@inject FeeSetupService Setup
+@inject LookupService Lookups
+@inject StudentService Students
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageTitle>Fee structure · SchoolMS</PageTitle>
+<PageHeader Title="Fee structure" Subtitle="Amount of each head for each class. Leave a cell empty if the class does not pay that head." Icon="@Icons.Material.Outlined.TableChart">
+    <MudSelect T="Guid" Value="_sessionId" ValueChanged="SessionChanged" Label="Session" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:150px">
+        @foreach (var s in _sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+    </MudSelect>
+    @if (_canEdit && _sessions.Count > 1)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="CopyAsync">Copy from…</MudButton>
+    }
+</PageHeader>
+
+@if (_grid is null)
+{
+    <MudProgressLinear Indeterminate />
+}
+else if (_grid.Heads.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Category" Title="No fee heads" Text="Create fee heads first.">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/fees/heads">Go to fee heads</MudButton>
+    </EmptyState>
+}
+else
+{
+    <MudPaper Elevation="1" Class="pa-0" Style="overflow-x:auto">
+        <table class="fee-grid">
+            <thead>
+                <tr>
+                    <th>Class</th>
+                    @foreach (var h in _grid.Heads)
+                    {
+                        <th><div>@h.Name</div><div class="muted" style="font-weight:400;font-size:.75rem">@h.FrequencyLabel</div></th>
+                    }
+                    <th class="num">Monthly total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _grid.Classes)
+                {
+                    <tr>
+                        <td><b>@row.ClassName</b></td>
+                        @foreach (var h in _grid.Heads)
+                        {
+                            var headId = h.Id;
+                            <td>
+                                <MudNumericField T="decimal?" Value="row.Amounts[headId]" ValueChanged="@(v => { row.Amounts[headId] = v; _dirty = true; })"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons Min="0" ReadOnly="!_canEdit"
+                                                 Format="#,0" Placeholder="—" Style="min-width:90px" />
+                            </td>
+                        }
+                        <td class="num"><b>@Money.Format(row.MonthlyTotal(_grid.Heads))</b></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </MudPaper>
+    @if (_canEdit)
+    {
+        <div class="d-flex justify-end gap-2 mt-4 sticky-actions">
+            @if (_dirty) { <MudText Class="muted align-self-center">Unsaved changes</MudText> }
+            <MudButton Variant="Variant.Outlined" OnClick="LoadAsync" Disabled="!_dirty">Discard</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="!_dirty">Save structure</MudButton>
+        </div>
+    }
+}
+
+@code {
+    private IReadOnlyList<LookupItem> _sessions = [];
+    private Guid _sessionId;
+    private FeeStructureGrid? _grid;
+    private bool _canEdit, _dirty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.Fees.Setup);
+        _sessions = await Lookups.SessionsAsync();
+        _sessionId = await Students.ActiveSessionIdAsync() ?? _sessions.FirstOrDefault()?.Id ?? Guid.Empty;
+        await LoadAsync();
+    }
+
+    private async Task SessionChanged(Guid id)
+    {
+        if (_dirty && !await Dialogs.ConfirmAsync("Unsaved changes", "Discard your changes?", "Discard")) return;
+        _sessionId = id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _grid = _sessionId == Guid.Empty ? null : await Setup.GetStructureAsync(_sessionId);
+        _dirty = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => Setup.SaveStructureAsync(_sessionId, _grid!.Classes), "Fee structure saved.")) await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        var others = _sessions.Where(s => s.Id != _sessionId).ToList();
+        if (await Dialogs.OpenAsync<CopyStructureDialog>("Copy fee structure", new() { { d => d.TargetSessionId, _sessionId }, { d => d.Sessions, others } }))
+            await LoadAsync();
+    }
+}

@@ -1,0 +1,29 @@
+@using SchoolMS.Application.Students
+@inject StudentService Students
+
+<MudAutocomplete T="StudentListRow" Label="@Label" Value="Value" ValueChanged="ValueChanged" SearchFunc="SearchAsync" ToStringFunc="@(s => s is null ? "" : $"{s.FullName} ({s.AdmissionNo})")"
+                 Variant="Variant.Outlined" Margin="@Margin" DebounceInterval="300" MinCharacters="2" ResetValueOnEmptyText Clearable
+                 AdornmentIcon="@Icons.Material.Filled.Search" Placeholder="Name or admission no" Class="@Class" AutoFocus="AutoFocus">
+    <ItemTemplate Context="s">
+        <div>
+            <b>@s.FullName</b> <span class="muted">· @s.AdmissionNo · @s.ClassLabel</span>
+            <div class="muted" style="font-size:.8rem">s/o @s.FatherName</div>
+        </div>
+    </ItemTemplate>
+</MudAutocomplete>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Student";
+    [Parameter] public StudentListRow? Value { get; set; }
+    [Parameter] public EventCallback<StudentListRow?> ValueChanged { get; set; }
+    [Parameter] public Margin Margin { get; set; } = Margin.Dense;
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool AutoFocus { get; set; }
+
+    private async Task<IEnumerable<StudentListRow>> SearchAsync(string? text, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        var result = await Students.SearchAsync(new StudentFilter(Status: null, Search: text), new PageRequest(0, 15), ct);
+        return result.Items;
+    }
+}

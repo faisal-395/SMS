@@ -17,3 +17,12 @@ public interface IAuditable;
 
 /// <summary>Marker: this entity may still be written while the licence is read-only (system bookkeeping).</summary>
 public interface IAlwaysWritable;
+
+/// <summary>
+/// Marker: rows are never edited or deleted after insert. Only the properties listed in
+/// <see cref="AllowedUpdates"/> (e.g. reversal fields) may change.
+/// </summary>
+public interface IAppendOnly
+{
+    static abstract IReadOnlySet<string> AllowedUpdates { get; }
+}

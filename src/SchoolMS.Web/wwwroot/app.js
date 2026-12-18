@@ -16,3 +16,8 @@ window.schoolms = {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
 };
+
+// Any element with data-print opens the browser's print dialog (used by report pages).
+document.addEventListener('click', e => {
+    if (e.target instanceof Element && e.target.closest('[data-print]')) window.print();
+});

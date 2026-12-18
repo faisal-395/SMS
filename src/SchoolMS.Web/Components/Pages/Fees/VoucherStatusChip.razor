@@ -1,0 +1,25 @@
+<MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@Color" Icon="@Icon">@Label</MudChip>
+
+@code {
+    [Parameter] public VoucherStatus Status { get; set; }
+    [Parameter] public bool Overdue { get; set; }
+
+    private string Label => Status switch
+    {
+        VoucherStatus.Paid => "Paid",
+        VoucherStatus.PartiallyPaid => Overdue ? "Partly paid · overdue" : "Partly paid",
+        VoucherStatus.Cancelled => "Cancelled",
+        _ => Overdue ? "Overdue" : "Unpaid",
+    };
+
+    private Color Color => Status switch
+    {
+        VoucherStatus.Paid => Color.Success,
+        VoucherStatus.Cancelled => Color.Default,
+        _ when Overdue => Color.Error,
+        VoucherStatus.PartiallyPaid => Color.Warning,
+        _ => Color.Info,
+    };
+
+    private string? Icon => Status == VoucherStatus.Paid ? Icons.Material.Filled.CheckCircle : Overdue ? Icons.Material.Filled.Warning : null;
+}

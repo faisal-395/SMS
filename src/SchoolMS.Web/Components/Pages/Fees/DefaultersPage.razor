@@ -1,0 +1,57 @@
+@page "/fees/reports/defaulters"
+@attribute [Authorize(Policy = Permissions.Fees.Reports)]
+@inject FeeReportService Reports
+@inject NavigationManager Nav
+
+<PageTitle>Defaulters · SchoolMS</PageTitle>
+<PageHeader Title="Fee defaulters" Subtitle="Students with vouchers past their due date." Icon="@Icons.Material.Outlined.WarningAmber">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center no-print">
+    <SectionPicker @bind-ClassId="_classId" @bind-ClassId:after="LoadAsync" @bind-SectionId="_sectionId" @bind-SectionId:after="LoadAsync" AllowEmpty />
+    <MudSelect T="int" @bind-Value="_minMonths" @bind-Value:after="LoadAsync" Label="Overdue at least" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px">
+        <MudSelectItem Value="1">1 month</MudSelectItem>
+        <MudSelectItem Value="2">2 months</MudSelectItem>
+        <MudSelectItem Value="3">3 months</MudSelectItem>
+        <MudSelectItem Value="6">6 months</MudSelectItem>
+    </MudSelect>
+    <MudSpacer />
+    <MudText><b>@_rows.Count</b> students · <b class="text-error">@Money.Format(_rows.Sum(r => r.Outstanding))</b> outstanding</MudText>
+</MudPaper>
+
+<MudTable Items="_rows" Dense Hover Elevation="1" Loading="_loading" RowClassFunc="@((_, _) => "clickable-row")"
+          OnRowClick="@((TableRowClickEventArgs<DefaulterRow> e) => Nav.NavigateTo($"/fees/collect?student={e.Item!.StudentId}"))">
+    <HeaderContent>
+        <MudTh>Adm. no</MudTh><MudTh>Student</MudTh><MudTh>Class</MudTh><MudTh>Guardian mobile</MudTh><MudTh>Overdue</MudTh><MudTh>Oldest due</MudTh><MudTh Style="text-align:right">Outstanding</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>@context.AdmissionNo</MudTd>
+        <MudTd><b>@context.Name</b> <span class="muted">s/o @context.FatherName</span></MudTd>
+        <MudTd>@context.ClassLabel</MudTd>
+        <MudTd>@context.GuardianMobile</MudTd>
+        <MudTd><MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(context.MonthsOverdue >= 3 ? Color.Error : Color.Warning)">@context.MonthsOverdue month(s)</MudChip></MudTd>
+        <MudTd>@context.OldestDue.ToString("dd MMM yyyy")</MudTd>
+        <MudTd Style="text-align:right"><b>@Money.Format(context.Outstanding)</b></MudTd>
+    </RowTemplate>
+    <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Celebration" Title="No defaulters" Text="Everyone in this selection is up to date." /></NoRecordsContent>
+</MudTable>
+
+@code {
+    private Guid? _classId, _sectionId;
+    private int _minMonths = 1;
+    private IReadOnlyList<DefaulterRow> _rows = [];
+    private bool _loading;
+
+    private string ExcelUrl => $"/fees/reports/defaulters.xlsx?classId={_classId}&sectionId={_sectionId}&minMonths={_minMonths}";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _rows = await Reports.DefaultersAsync(new DefaulterFilter(_classId, _sectionId, _minMonths));
+        _loading = false;
+    }
+}

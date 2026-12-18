@@ -1,0 +1,259 @@
+@page "/fees/collect"
+@attribute [Authorize(Policy = Permissions.Fees.Collect)]
+@inject FeeCollectionService Collection
+@inject FeeSetupService Setup
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+@inject NavigationManager Nav
+
+<PageTitle>Collect fee · SchoolMS</PageTitle>
+<PageHeader Title="Collect fee" Subtitle="Find the student, check the dues, take the payment and print the receipt." Icon="@Icons.Material.Outlined.Payments" />
+
+<MudGrid>
+    <MudItem xs="12" md="5" lg="4">
+        <MudPaper Class="pa-4 mb-4">
+            <MudAutocomplete T="AccountPick" @ref="_search" Label="Voucher no, admission no, name, family code or mobile" Value="_pick" ValueChanged="PickAsync"
+                             SearchFunc="FindAsync" ToStringFunc="@(p => p is null ? "" : $"{p.Name} ({p.AdmissionNo})")" Variant="Variant.Outlined"
+                             DebounceInterval="300" MinCharacters="2" AutoFocus Clearable ResetValueOnEmptyText SelectValueOnTab
+                             AdornmentIcon="@Icons.Material.Filled.Search" ShowProgressIndicator>
+                <ItemTemplate Context="p">
+                    <div class="d-flex align-center gap-2" style="width:100%">
+                        <div class="flex-grow-1">
+                            <b>@p.Name</b> <span class="muted">· @p.AdmissionNo</span>
+                            <div class="muted" style="font-size:.8rem">s/o @p.FatherName · @(p.ClassLabel ?? p.Status.ToString()) · @p.FamilyCode</div>
+                        </div>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(p.Outstanding > 0 ? Color.Error : Color.Success)">@Money.Format(p.Outstanding)</MudChip>
+                    </div>
+                </ItemTemplate>
+            </MudAutocomplete>
+            <MudText Typo="Typo.body2" Class="muted mt-2">Tip: scan or type the voucher number printed on the bank copy.</MudText>
+        </MudPaper>
+
+        @if (_account is { } acc)
+        {
+            <MudPaper Class="pa-4 mb-4">
+                <div class="d-flex align-center gap-3">
+                    <MudAvatar Color="Color.Primary">@acc.Student.Name[..1]</MudAvatar>
+                    <div class="flex-grow-1">
+                        <MudLink Href="@($"/students/{acc.Student.StudentId}")" Typo="Typo.h6">@acc.Student.Name</MudLink>
+                        <div class="muted">s/o @acc.Student.FatherName · @acc.Student.AdmissionNo</div>
+                        <div class="muted">@(acc.Student.ClassLabel ?? acc.Student.Status.ToString()) · @acc.Student.FamilyCode</div>
+                    </div>
+                </div>
+                @if (_siblings > 1)
+                {
+                    <MudDivider Class="my-3" />
+                    <MudSwitch T="bool" Value="_family" ValueChanged="FamilyChanged" Color="Color.Primary" Label="@($"Pay for the whole family ({_siblings} children)")" />
+                    @if (_family)
+                    {
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            @foreach (var m in acc.Members) { <MudChip T="string" Size="Size.Small">@m.Name · @Money.Format(m.Outstanding)</MudChip> }
+                        </div>
+                    }
+                }
+            </MudPaper>
+
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Recent payments</b></MudText>
+                @if (acc.RecentPayments.Count == 0) { <MudText Class="muted">None yet.</MudText> }
+                @foreach (var p in acc.RecentPayments)
+                {
+                    <div class="d-flex align-center gap-2 py-1 @(p.IsReversed ? "reversed" : "")">
+                        <div class="flex-grow-1">
+                            <b>@Money.Format(p.Amount)</b> <span class="muted">· @p.Date.ToString("dd MMM yyyy") · @FeeLabels.Method(p.Method)</span>
+                            <div class="muted" style="font-size:.8rem">@p.ReceiptNo @(p.IsReversed ? $"· reversed: {p.ReversalReason}" : "")</div>
+                        </div>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Print" Size="Size.Small" Href="@($"/fees/receipts/{p.Id}.pdf")" Target="_blank" />
+                        @if (!p.IsReversed && User.HasPermission(Permissions.Fees.Reverse))
+                        {
+                            <MudIconButton Icon="@Icons.Material.Outlined.Undo" Size="Size.Small" Color="Color.Error" OnClick="@(() => ReverseAsync(p))" title="Reverse" />
+                        }
+                    </div>
+                }
+            </MudPaper>
+        }
+    </MudItem>
+
+    <MudItem xs="12" md="7" lg="8">
+        @if (_account is null)
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.Search" Title="Find a student" Text="Search on the left to see their dues and record a payment." />
+        }
+        else
+        {
+            var acc = _account;
+            <MudPaper Class="pa-4 mb-4">
+                <div class="d-flex align-center mb-2">
+                    <MudText Typo="Typo.h6" Class="flex-grow-1">Dues</MudText>
+                    <MudText Class="muted">as of @_date.ToString("dd MMM yyyy")</MudText>
+                </div>
+                @if (acc.Vouchers.Count == 0)
+                {
+                    <MudAlert Severity="Severity.Success" Variant="Variant.Outlined">Nothing is due. All vouchers are paid.</MudAlert>
+                }
+                else
+                {
+                    <MudSimpleTable Dense Elevation="0" Hover>
+                        <thead><tr><th>Month</th>@if (acc.IsFamily) { <th>Child</th> }<th>Voucher</th><th>Due date</th><th class="text-right">Amount</th><th class="text-right">Paid</th><th class="text-right">Balance</th><th class="text-right">Late fine</th></tr></thead>
+                        <tbody>
+                            @foreach (var v in acc.Vouchers)
+                            {
+                                <tr>
+                                    <td><b>@FeeLabels.Month(v.Month)</b></td>
+                                    @if (acc.IsFamily) { <td>@v.StudentName</td> }
+                                    <td>@v.VoucherNo</td>
+                                    <td class="@(v.DueDate < _date ? "text-error" : "")">@v.DueDate.ToString("dd MMM")</td>
+                                    <td class="text-right">@Money.Format(v.Total)</td>
+                                    <td class="text-right">@Money.Format(v.Paid)</td>
+                                    <td class="text-right"><b>@Money.Format(v.Balance)</b></td>
+                                    <td class="text-right">@(v.FinePreview > 0 && !_payment.WaiveFine ? Money.Format(v.FinePreview) : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                    <div class="dues-summary mt-3">
+                        <div><span class="muted">Outstanding</span><b>@Money.Format(acc.Outstanding)</b></div>
+                        <div><span class="muted">Late fine</span><b>@Money.Format(Fine)</b></div>
+                        <div class="total"><span>Payable now</span><b>@Money.Format(Payable)</b></div>
+                    </div>
+                }
+            </MudPaper>
+
+            @if (acc.Vouchers.Count > 0)
+            {
+                <MudPaper Class="pa-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">Receive payment</MudText>
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6">
+                            <MudNumericField T="decimal" @bind-Value="_payment.Amount" Label="Amount received (Rs)" Variant="Variant.Outlined" Min="0" Max="Payable"
+                                             Format="#,0.##" HideSpinButtons Class="amount-field" AdornmentText="Rs" Adornment="Adornment.Start" />
+                            <div class="d-flex gap-1 mt-1 flex-wrap">
+                                <MudChip T="string" Size="Size.Small" OnClick="@(() => _payment.Amount = Payable)">Full @Money.Format(Payable)</MudChip>
+                                @if (acc.Vouchers.Count > 1)
+                                {
+                                    var oldest = acc.Vouchers[0].Balance + (_payment.WaiveFine ? 0 : acc.Vouchers[0].FinePreview);
+                                    <MudChip T="string" Size="Size.Small" OnClick="@(() => _payment.Amount = oldest)">Oldest month @Money.Format(oldest)</MudChip>
+                                }
+                            </div>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <DateField Label="Date" Value="_date" ValueChanged="DateChanged" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudToggleGroup T="PaymentMethod" @bind-Value="_payment.Method" Color="Color.Primary" CheckMark="false" Size="Size.Small">
+                                @foreach (var m in Enum.GetValues<PaymentMethod>()) { <MudToggleItem Value="m" Text="@FeeLabels.Method(m)" /> }
+                            </MudToggleGroup>
+                        </MudItem>
+                        @if (_payment.Method != PaymentMethod.Cash)
+                        {
+                            <MudItem xs="12" sm="6">
+                                <MudTextField @bind-Value="_payment.Reference" Label="Transaction / reference no" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            </MudItem>
+                        }
+                        <MudItem xs="12" sm="6">
+                            <MudTextField @bind-Value="_payment.Remarks" Label="Remarks (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudItem>
+                        @if (acc.FineTotal > 0 && User.HasPermission(Permissions.Fees.Reverse))
+                        {
+                            <MudItem xs="12">
+                                <MudCheckBox T="bool" @bind-Value="_payment.WaiveFine" @bind-Value:after="KeepAmountInRange" Color="Color.Warning" Label="Waive the late fine" />
+                            </MudItem>
+                        }
+                    </MudGrid>
+                    @if (_payment.Amount > 0 && _payment.Amount < Payable)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense Class="mt-3">Partial payment: the oldest dues are cleared first. @Money.Format(Payable - _payment.Amount) will remain.</MudAlert>
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Large" FullWidth Class="mt-4" StartIcon="@Icons.Material.Filled.CheckCircle"
+                               OnClick="CollectAsync" Disabled="@(_busy || _payment.Amount <= 0 || _payment.Amount > Payable)">
+                        @(_busy ? "Saving…" : $"Receive {Money.Format(_payment.Amount)}")
+                    </MudButton>
+                </MudPaper>
+            }
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    [SupplyParameterFromQuery(Name = "student")] public Guid? StudentParam { get; set; }
+
+    private MudAutocomplete<AccountPick> _search = default!;
+    private AccountPick? _pick;
+    private AccountSummary? _account;
+    private bool _family, _busy, _familyDefault;
+    private int _siblings;
+    private DateOnly _date;
+    private PaymentRequest _payment = new();
+
+    private decimal Fine => _payment.WaiveFine ? 0 : _account?.FineTotal ?? 0;
+    private decimal Payable => (_account?.Outstanding ?? 0) + Fine;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _date = Clock.Today;
+        _familyDefault = (await Setup.GetSettingsAsync()).FamilyVouchers;
+        if (StudentParam is { } id) await LoadAccountAsync(id, null);
+    }
+
+    private Task<IEnumerable<AccountPick>> FindAsync(string? text, CancellationToken ct) =>
+        Collection.FindAsync(text, ct: ct).ContinueWith(t => (IEnumerable<AccountPick>)t.Result, ct);
+
+    private async Task PickAsync(AccountPick? pick)
+    {
+        _pick = pick;
+        if (pick is null) { _account = null; return; }
+        await LoadAccountAsync(pick.StudentId, pick);
+    }
+
+    private async Task LoadAccountAsync(Guid studentId, AccountPick? pick, bool keepFamily = false)
+    {
+        if (!keepFamily)
+        {
+            var whole = await Collection.GetAccountAsync(studentId, true, _date);
+            _siblings = whole.Members.Count;
+            _family = _familyDefault && _siblings > 1;
+        }
+        _account = await Collection.GetAccountAsync(studentId, _family, _date);
+        _pick ??= pick ?? _account.Student;
+        var waive = _payment.WaiveFine;
+        _payment = new PaymentRequest { StudentId = studentId, Family = _family, Date = _date, Method = _payment.Method, WaiveFine = waive && _account.FineTotal > 0 };
+        _payment.Amount = Payable;
+    }
+
+    private async Task FamilyChanged(bool value)
+    {
+        _family = value;
+        await LoadAccountAsync(_account!.Student.StudentId, null, keepFamily: true);
+    }
+
+    private async Task DateChanged(DateOnly? d)
+    {
+        _date = d ?? Clock.Today;
+        if (_account is not null) await LoadAccountAsync(_account.Student.StudentId, null, keepFamily: true);
+    }
+
+    private void KeepAmountInRange()
+    {
+        if (_payment.Amount > Payable) _payment.Amount = Payable;
+    }
+
+    private async Task CollectAsync()
+    {
+        _busy = true;
+        _payment.Date = _date;
+        _payment.Family = _family;
+        var id = await Ui.RunAsync(() => Collection.CollectAsync(_payment));
+        _busy = false;
+        if (id == Guid.Empty) return;
+        await Dialogs.OpenAsync<ReceiptDialog>("Payment received", new() { { d => d.PaymentId, id } });
+        await LoadAccountAsync(_account!.Student.StudentId, null, keepFamily: true);
+    }
+
+    private async Task ReverseAsync(PaymentRow p)
+    {
+        if (await Dialogs.OpenAsync<ReverseDialog>($"Reverse {p.ReceiptNo}", new() { { d => d.Payment, p } }))
+            await LoadAccountAsync(_account!.Student.StudentId, null, keepFamily: true);
+    }
+}

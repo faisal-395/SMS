@@ -1,0 +1,64 @@
+@inject FeeSetupService Setup
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<ConcessionModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="Validator.ForMud()">
+            @if (FixedStudentId is null && Model.Id is null)
+            {
+                <StudentSearchBox Value="_student" ValueChanged="@(s => { _student = s; Model.StudentId = s?.Id ?? Guid.Empty; })" Margin="Margin.Normal" Class="mb-3" AutoFocus />
+            }
+            <MudSelect T="Guid" @bind-Value="Model.FeeHeadId" For="() => Model.FeeHeadId" Label="Fee head" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var h in _heads) { <MudSelectItem Value="h.Id">@h.Name</MudSelectItem> }
+            </MudSelect>
+            <div class="d-flex gap-3 mb-3">
+                <MudToggleGroup T="ConcessionKind" @bind-Value="Model.Kind" Color="Color.Primary" CheckMark="false" Style="min-width:200px">
+                    <MudToggleItem Value="ConcessionKind.Percentage" Text="Percent" />
+                    <MudToggleItem Value="ConcessionKind.Fixed" Text="Fixed Rs" />
+                </MudToggleGroup>
+                <MudNumericField T="decimal" @bind-Value="Model.Value" For="() => Model.Value" Label="@(Model.Kind == ConcessionKind.Percentage ? "Percent" : "Amount (Rs)")" Variant="Variant.Outlined" Min="0" />
+            </div>
+            <MudSelect T="ConcessionReason" @bind-Value="Model.Reason" Label="Reason" Variant="Variant.Outlined" Class="mb-3">
+                <MudSelectItem Value="ConcessionReason.Sibling">Sibling (replaces the automatic sibling rule)</MudSelectItem>
+                <MudSelectItem Value="ConcessionReason.StaffChild">Staff child</MudSelectItem>
+                <MudSelectItem Value="ConcessionReason.Orphan">Orphan</MudSelectItem>
+                <MudSelectItem Value="ConcessionReason.Merit">Merit / scholarship</MudSelectItem>
+                <MudSelectItem Value="ConcessionReason.Custom">Other</MudSelectItem>
+            </MudSelect>
+            <MudTextField @bind-Value="Model.Note" For="() => Model.Note" Label="Note" Variant="Variant.Outlined" Class="mb-3" />
+            <DateField Label="Valid until (optional)" @bind-Value="Model.ValidUntil" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(Model.StudentId == Guid.Empty)">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public ConcessionModel Model { get; set; } = default!;
+    [Parameter] public Guid? FixedStudentId { get; set; }
+    private MudForm _form = default!;
+    private IReadOnlyList<FeeHeadRow> _heads = [];
+    private StudentListRow? _student;
+
+    protected override async Task OnInitializedAsync() => _heads = await Setup.ListHeadsAsync(activeOnly: true);
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (await Ui.RunAsync(() => Setup.SaveConcessionAsync(Model), "Concession saved.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+
+    public static Task<bool> OpenAsync(IDialogService dialogs, ConcessionRow? row, Guid? studentId)
+    {
+        var model = row is null
+            ? new ConcessionModel { StudentId = studentId ?? Guid.Empty }
+            : new ConcessionModel { Id = row.Id, StudentId = row.StudentId, FeeHeadId = row.FeeHeadId, Kind = row.Kind, Value = row.Value, Reason = row.Reason, Note = row.Note, ValidUntil = row.ValidUntil };
+        return dialogs.OpenAsync<ConcessionDialog>(row is null ? "New concession" : $"Concession · {row.StudentName}",
+            new() { { d => d.Model, model }, { d => d.FixedStudentId, studentId } });
+    }
+}

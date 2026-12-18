@@ -1,0 +1,90 @@
+@page "/fees/reports/collection"
+@attribute [Authorize(Policy = Permissions.Fees.Reports)]
+@inject FeeReportService Reports
+@inject IClock Clock
+
+<PageTitle>Collection report · SchoolMS</PageTitle>
+<PageHeader Title="Collection report" Subtitle="Payments received, by date, collector and method." Icon="@Icons.Material.Outlined.PointOfSale">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center no-print">
+    <DateField Label="From" @bind-Value="_from" @bind-Value:after="LoadAsync" Style="max-width:170px" />
+    <DateField Label="To" @bind-Value="_to" @bind-Value:after="LoadAsync" Style="max-width:170px" />
+    <MudButtonGroup Variant="Variant.Text" Size="Size.Small">
+        <MudButton OnClick="@(() => Range(0))">Today</MudButton>
+        <MudButton OnClick="@(() => Range(6))">7 days</MudButton>
+        <MudButton OnClick="ThisMonth">This month</MudButton>
+    </MudButtonGroup>
+    <MudSelect T="string" @bind-Value="_by" @bind-Value:after="LoadAsync" Label="Received by" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:180px">
+        @foreach (var c in _collectors) { <MudSelectItem Value="c">@c</MudSelectItem> }
+    </MudSelect>
+    <MudSelect T="PaymentMethod?" @bind-Value="_method" @bind-Value:after="LoadAsync" Label="Method" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:160px">
+        @foreach (var m in Enum.GetValues<PaymentMethod>()) { <MudSelectItem T="PaymentMethod?" Value="m">@FeeLabels.Method(m)</MudSelectItem> }
+    </MudSelect>
+</MudPaper>
+
+@if (_report is { } r)
+{
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="4"><StatCard Label="Collected" Value="@Money.Format(r.Total)" Icon="@Icons.Material.Outlined.Payments" Color="Color.Success" Hint="@($"{r.Rows.Count(x => !x.IsReversed)} receipts")" /></MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Class="muted mb-1">By method</MudText>
+                @foreach (var (k, a, n) in r.ByMethod) { <div class="d-flex"><span class="flex-grow-1">@k (@n)</span><b>@Money.Format(a)</b></div> }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudText Class="muted mb-1">By collector</MudText>
+                @foreach (var (k, a, n) in r.ByUser) { <div class="d-flex"><span class="flex-grow-1">@k (@n)</span><b>@Money.Format(a)</b></div> }
+                @if (r.Reversed > 0) { <div class="d-flex text-error mt-1"><span class="flex-grow-1">Reversed</span><b>@Money.Format(r.Reversed)</b></div> }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+    <MudTable Items="r.Rows" Dense Hover Elevation="1" FixedHeader Height="calc(100vh - 380px)">
+        <HeaderContent>
+            <MudTh>Receipt</MudTh><MudTh>Date</MudTh><MudTh>Student</MudTh><MudTh>Class</MudTh><MudTh>Method</MudTh><MudTh>By</MudTh><MudTh Style="text-align:right">Amount</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><MudLink Href="@($"/fees/receipts/{context.Id}.pdf")" Target="_blank">@context.ReceiptNo</MudLink></MudTd>
+            <MudTd>@context.Date.ToString("dd MMM yyyy")</MudTd>
+            <MudTd>@context.StudentName <span class="muted">· @context.AdmissionNo</span>@if (context.IsFamily) { <MudChip T="string" Size="Size.Small" Variant="Variant.Text">family</MudChip> }</MudTd>
+            <MudTd>@context.ClassLabel</MudTd>
+            <MudTd>@FeeLabels.Method(context.Method) @context.Reference</MudTd>
+            <MudTd>@context.ReceivedBy</MudTd>
+            <MudTd Style="text-align:right" Class="@(context.IsReversed ? "reversed" : "")">
+                @Money.Format(context.Amount)
+                @if (context.IsReversed) { <div class="text-error" style="font-size:.75rem">reversed: @context.ReversalReason</div> }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText Class="muted pa-4">No payments in this period.</MudText></NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    private DateOnly? _from, _to;
+    private string? _by;
+    private PaymentMethod? _method;
+    private IReadOnlyList<string> _collectors = [];
+    private CollectionReport? _report;
+
+    private string ExcelUrl => $"/fees/reports/collection.xlsx?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}&by={Uri.EscapeDataString(_by ?? "")}&method={_method}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _from = _to = Clock.Today;
+        _collectors = await Reports.CollectorsAsync();
+        await LoadAsync();
+    }
+
+    private async Task Range(int days) { _to = Clock.Today; _from = Clock.Today.AddDays(-days); await LoadAsync(); }
+    private async Task ThisMonth() { _to = Clock.Today; _from = FeeCalculator.MonthStart(Clock.Today); await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        if (_from is not { } f || _to is not { } t) return;
+        _report = await Reports.CollectionAsync(new CollectionFilter(f, t, _by, _method));
+    }
+}

@@ -1,0 +1,68 @@
+@page "/fees/reports/summary"
+@attribute [Authorize(Policy = Permissions.Fees.Reports)]
+@inject FeeReportService Reports
+@inject VoucherService Vouchers
+
+<PageTitle>Monthly summary · SchoolMS</PageTitle>
+<PageHeader Title="Monthly fee summary" Subtitle="Billed vs collected vs outstanding for a month's vouchers, by class." Icon="@Icons.Material.Outlined.Insights">
+    <MudSelect T="DateOnly" Value="_month" ValueChanged="MonthChanged" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:150px">
+        @foreach (var m in _months) { <MudSelectItem Value="m">@FeeLabels.Month(m)</MudSelectItem> }
+    </MudSelect>
+</PageHeader>
+
+@if (_rows.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Insights" Title="No vouchers for this month" Text="Generate vouchers first." />
+}
+else
+{
+    var billed = _rows.Sum(r => r.Billed);
+    var collected = _rows.Sum(r => r.Collected);
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="4"><StatCard Label="Billed" Value="@Money.Format(billed)" Icon="@Icons.Material.Outlined.ReceiptLong" Color="Color.Primary" Hint="@($"{_rows.Sum(r => r.Vouchers)} vouchers")" /></MudItem>
+        <MudItem xs="12" sm="4"><StatCard Label="Collected" Value="@Money.Format(collected)" Icon="@Icons.Material.Outlined.Payments" Color="Color.Success" Hint="@Pct(collected, billed)" /></MudItem>
+        <MudItem xs="12" sm="4"><StatCard Label="Outstanding" Value="@Money.Format(billed - collected)" Icon="@Icons.Material.Outlined.HourglassBottom" Color="Color.Error" /></MudItem>
+    </MudGrid>
+    <MudTable Items="_rows" Dense Hover Elevation="1">
+        <HeaderContent>
+            <MudTh>Class</MudTh><MudTh Style="text-align:right">Vouchers</MudTh><MudTh Style="text-align:right">Billed</MudTh><MudTh Style="text-align:right">Collected</MudTh><MudTh Style="text-align:right">Outstanding</MudTh><MudTh Style="width:30%">Recovery</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><b>@context.ClassName</b></MudTd>
+            <MudTd Style="text-align:right">@context.Vouchers</MudTd>
+            <MudTd Style="text-align:right">@Money.Format(context.Billed)</MudTd>
+            <MudTd Style="text-align:right">@Money.Format(context.Collected)</MudTd>
+            <MudTd Style="text-align:right">@Money.Format(context.Outstanding)</MudTd>
+            <MudTd>
+                <div class="d-flex align-center gap-2">
+                    <MudProgressLinear Value="@(context.Billed == 0 ? 0 : (double)(context.Collected / context.Billed * 100))" Color="Color.Success" Rounded Size="Size.Medium" Class="flex-grow-1" />
+                    <span style="min-width:40px">@Pct(context.Collected, context.Billed)</span>
+                </div>
+            </MudTd>
+        </RowTemplate>
+        <FooterContent>
+            <MudTd><b>Total</b></MudTd>
+            <MudTd Style="text-align:right"><b>@_rows.Sum(r => r.Vouchers)</b></MudTd>
+            <MudTd Style="text-align:right"><b>@Money.Format(billed)</b></MudTd>
+            <MudTd Style="text-align:right"><b>@Money.Format(collected)</b></MudTd>
+            <MudTd Style="text-align:right"><b>@Money.Format(billed - collected)</b></MudTd>
+            <MudTd><b>@Pct(collected, billed)</b></MudTd>
+        </FooterContent>
+    </MudTable>
+}
+
+@code {
+    private IReadOnlyList<DateOnly> _months = [];
+    private DateOnly _month;
+    private IReadOnlyList<SummaryRow> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _months = await Vouchers.MonthsAsync();
+        if (_months.Count > 0) await MonthChanged(_months[0]);
+    }
+
+    private async Task MonthChanged(DateOnly m) { _month = m; _rows = await Reports.MonthlySummaryAsync(m); }
+
+    private static string Pct(decimal part, decimal whole) => whole == 0 ? "—" : $"{part / whole:P0}";
+}
