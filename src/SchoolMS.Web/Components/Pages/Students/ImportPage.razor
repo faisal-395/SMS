@@ -1,0 +1,120 @@
+@page "/students/import"
+@attribute [Authorize(Policy = Permissions.Students.Import)]
+@inject StudentImportService Import
+@inject StudentService Students
+@inject LookupService Lookups
+@inject UiHelper Ui
+@inject NavigationManager Nav
+
+<PageTitle>Import students · SchoolMS</PageTitle>
+<PageHeader Title="Import students" Subtitle="Bring in existing students from Excel in three steps." Icon="@Icons.Material.Outlined.UploadFile" />
+
+<MudStepper @bind-ActiveIndex="_step" NonLinear="false" ShowResetButton="false" CenterLabels Class="mb-4">
+    <ChildContent>
+        <MudStep Title="Download template" Completed="_step > 0">
+            <MudText Class="mb-3">The template has one row per student. Class, gender, religion and relation have dropdown lists.
+                Brothers and sisters with the same guardian CNIC (or mobile) are put in one family automatically.</MudText>
+            <MudSimpleTable Dense Elevation="0" Bordered Class="mb-4">
+                <thead><tr>@foreach (var c in StudentImportService.Columns) { <th style="white-space:nowrap">@c</th> }</tr></thead>
+            </MudSimpleTable>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download" Href="/students/import-template.xlsx" Target="_blank">Download template</MudButton>
+            <MudButton Variant="Variant.Text" Class="ml-2" OnClick="@(() => _step = 1)">I already have it →</MudButton>
+        </MudStep>
+        <MudStep Title="Upload & check" Completed="_step > 1">
+            <div class="d-flex gap-3 align-center flex-wrap">
+                <MudSelect T="Guid" @bind-Value="_sessionId" Label="Admit into session" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px">
+                    @foreach (var s in _sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+                </MudSelect>
+                <MudFileUpload T="IBrowserFile" Accept=".xlsx" FilesChanged="UploadAsync">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync" Disabled="_busy">Choose filled file</MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+                @if (_busy) { <MudProgressCircular Indeterminate Size="Size.Small" /> }
+            </div>
+            @if (_preview is not null)
+            {
+                <div class="d-flex gap-2 my-3">
+                    <MudChip T="string" Color="Color.Success" Icon="@Icons.Material.Filled.CheckCircle">@_preview.ValidCount ready</MudChip>
+                    <MudChip T="string" Color="@(_preview.ErrorCount > 0 ? Color.Error : Color.Default)" Icon="@Icons.Material.Filled.Error">@_preview.ErrorCount with errors</MudChip>
+                    <MudSpacer />
+                    <MudSwitch T="bool" @bind-Value="_errorsOnly" Label="Show errors only" Color="Color.Error" />
+                </div>
+                <MudTable Items="Visible" Dense Hover FixedHeader Height="420px" Elevation="0" Bordered>
+                    <HeaderContent>
+                        <MudTh>Row</MudTh><MudTh>Name</MudTh><MudTh>Father</MudTh><MudTh>Class</MudTh><MudTh>Guardian mobile</MudTh><MudTh>Status</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.RowNumber</MudTd>
+                        <MudTd>@context.Admission.Student.FullName</MudTd>
+                        <MudTd>@context.Admission.Student.FatherName</MudTd>
+                        <MudTd>@context.ClassLabel</MudTd>
+                        <MudTd>@context.Admission.Guardian.Mobile</MudTd>
+                        <MudTd>
+                            @if (context.IsValid) { <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" /> }
+                            else { <MudText Typo="Typo.body2" Color="Color.Error">@string.Join("; ", context.Errors)</MudText> }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+                <div class="d-flex gap-2 mt-3">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || _preview.ValidCount == 0 || _preview.ErrorCount > 0)" OnClick="ImportAsync" StartIcon="@Icons.Material.Filled.PlaylistAddCheck">
+                        Import @_preview.ValidCount students
+                    </MudButton>
+                    @if (_preview.ErrorCount > 0)
+                    {
+                        <MudText Class="muted align-self-center">Fix the errors in Excel and upload again. Nothing is imported until every row is valid.</MudText>
+                    }
+                </div>
+            }
+        </MudStep>
+        <MudStep Title="Done">
+            <EmptyState Icon="@Icons.Material.Outlined.TaskAlt" Title="@($"{_imported} students imported")" Text="They are now in the student list with admission numbers and families.">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/students">Open student list</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="Reset">Import another file</MudButton>
+            </EmptyState>
+        </MudStep>
+    </ChildContent>
+    <ActionContent><span></span></ActionContent>
+</MudStepper>
+
+@code {
+    private int _step;
+    private bool _busy, _errorsOnly;
+    private int _imported;
+    private Guid _sessionId;
+    private IReadOnlyList<LookupItem> _sessions = [];
+    private ImportPreview? _preview;
+    private IEnumerable<ImportRow> Visible => _preview is null ? [] : _errorsOnly ? _preview.Rows.Where(r => !r.IsValid) : _preview.Rows;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessions = await Lookups.SessionsAsync();
+        _sessionId = await Students.ActiveSessionIdAsync() ?? _sessions.FirstOrDefault()?.Id ?? Guid.Empty;
+    }
+
+    private async Task UploadAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        _busy = true;
+        _preview = null;
+        await Ui.RunAsync(async () =>
+        {
+            using var ms = new MemoryStream();
+            await using (var s = file.OpenReadStream(10 * 1024 * 1024)) await s.CopyToAsync(ms);
+            ms.Position = 0;
+            _preview = await Import.PreviewAsync(ms, _sessionId);
+            _errorsOnly = _preview.ErrorCount > 0;
+        });
+        _busy = false;
+    }
+
+    private async Task ImportAsync()
+    {
+        _busy = true;
+        var n = await Ui.RunAsync(() => Import.ImportAsync(_preview!));
+        _busy = false;
+        if (n > 0) { _imported = n; _step = 2; }
+    }
+
+    private void Reset() { _preview = null; _step = 1; }
+}

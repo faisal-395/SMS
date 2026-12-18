@@ -22,6 +22,13 @@ public static class NavItems
             new("Subjects", "/school/subjects", Icons.Material.Outlined.MenuBook, Permissions.School.View),
             new("Teacher assignments", "/school/teacher-assignments", Icons.Material.Outlined.AssignmentInd, Permissions.School.View),
         ]),
+        new("Students", Icons.Material.Outlined.School,
+        [
+            new("All students", "/students", Icons.Material.Outlined.Groups, Permissions.Students.View, Exact: true),
+            new("New admission", "/students/admit", Icons.Material.Outlined.PersonAdd, Permissions.Students.Admit),
+            new("Import from Excel", "/students/import", Icons.Material.Outlined.UploadFile, Permissions.Students.Import),
+            new("Promotion", "/students/promotion", Icons.Material.Outlined.Upgrade, Permissions.Students.Promote),
+        ]),
         new("Staff & payroll", Icons.Material.Outlined.Badge,
         [
             new("Staff", "/staff", Icons.Material.Outlined.Badge, Permissions.Staff.View, Exact: true),

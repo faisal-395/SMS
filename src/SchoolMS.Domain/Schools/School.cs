@@ -15,5 +15,4 @@ public class School : BaseEntity
     public string? LogoPath { get; set; }
     /// <summary>Prefix for auto-generated admission numbers, e.g. "ADM-".</summary>
     public string AdmissionNoPrefix { get; set; } = "ADM-";
-    public int NextAdmissionNo { get; set; } = 1;
 }

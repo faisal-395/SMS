@@ -1,0 +1,103 @@
+@page "/students"
+@attribute [Authorize(Policy = Permissions.Students.View)]
+@inject StudentService Students
+@inject AccessScope Scope
+@inject NavigationManager Nav
+@inject ICurrentUser User
+
+<PageHeader Title="Students" Subtitle="@_subtitle" Icon="@Icons.Material.Outlined.Groups">
+    @if (_sectionId is { } sid)
+    {
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Badge" Href="@($"/students/id-cards.pdf?sectionId={sid}")" Target="_blank">ID cards</MudButton>
+    }
+    @if (User.HasPermission(Permissions.Students.Import))
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.UploadFile" Href="/students/import">Import from Excel</MudButton>
+    }
+    @if (User.HasPermission(Permissions.Students.Admit))
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" Href="/students/admit">New admission</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    <MudTextField T="string" @bind-Value="_search" @bind-Value:after="ReloadAsync" Placeholder="Name, admission no, family code or guardian mobile"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  DebounceInterval="350" Clearable Immediate Style="min-width:320px" />
+    @if (_scopeLoaded)
+    {
+        <SectionPicker @bind-ClassId="_classId" @bind-ClassId:after="ReloadAsync" @bind-SectionId="_sectionId" @bind-SectionId:after="ReloadAsync" AllowEmpty Only="_allowed" />
+    }
+    <MudSelect T="StudentStatus?" Label="Status" @bind-Value="_status" @bind-Value:after="ReloadAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:160px">
+        @foreach (var s in Enum.GetValues<StudentStatus>()) { <MudSelectItem T="StudentStatus?" Value="s">@s</MudSelectItem> }
+    </MudSelect>
+</MudPaper>
+
+<MudDataGrid @ref="_grid" T="StudentListRow" ServerData="LoadAsync" Hover Dense Elevation="1" RowsPerPage="25"
+             RowClick="@(e => Nav.NavigateTo($"/students/{e.Item.Id}"))" RowClass="clickable-row" SortMode="SortMode.Single">
+    <Columns>
+        <TemplateColumn Sortable="false" HeaderStyle="width:52px">
+            <CellTemplate>
+                <MudAvatar Size="Size.Small" Color="@(context.Item.Gender == Gender.Female ? Color.Secondary : Color.Primary)">
+                    @if (context.Item.PhotoPath is not null) { <MudImage Src="@($"/students/{context.Item.Id}/photo")" /> }
+                    else { @Initials(context.Item.FullName) }
+                </MudAvatar>
+            </CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.AdmissionNo" Title="Adm. no" />
+        <TemplateColumn Title="Name" SortBy="x => x.FullName">
+            <CellTemplate>
+                <div><b>@context.Item.FullName</b></div>
+                <div class="muted" style="font-size:.8rem">@(context.Item.Gender == Gender.Female ? "d/o" : "s/o") @context.Item.FatherName</div>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="Class" Sortable="false"><CellTemplate>@context.Item.ClassLabel</CellTemplate></TemplateColumn>
+        <PropertyColumn Property="x => x.RollNo" Title="Roll" Sortable="false" />
+        <PropertyColumn Property="x => x.GuardianMobile" Title="Guardian mobile" Sortable="false" />
+        <PropertyColumn Property="x => x.FamilyCode" Title="Family" Sortable="false" />
+        <TemplateColumn Title="Status" Sortable="false">
+            <CellTemplate>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
+                         Color="@(context.Item.Status switch { StudentStatus.Active => Color.Success, StudentStatus.Withdrawn => Color.Error, _ => Color.Info })">@context.Item.Status</MudChip>
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <EmptyState Icon="@Icons.Material.Outlined.Groups" Title="No students found" Text="Try a different filter, admit a new student, or import your existing list from Excel." />
+    </NoRecordsContent>
+    <PagerContent><MudDataGridPager T="StudentListRow" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<StudentListRow> _grid = default!;
+    private string? _search;
+    private Guid? _classId, _sectionId;
+    private StudentStatus? _status = StudentStatus.Active;
+    private IReadOnlySet<Guid>? _allowed;
+    private bool _scopeLoaded;
+    private string _subtitle = "Active session";
+    private int _total;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sessionId = await Students.ActiveSessionIdAsync();
+        if (sessionId is { } sid) _allowed = await Scope.AllowedSectionIdsAsync(sid);
+        _scopeLoaded = true;
+    }
+
+    private async Task<GridData<StudentListRow>> LoadAsync(GridState<StudentListRow> state, CancellationToken ct)
+    {
+        var sort = state.SortDefinitions.FirstOrDefault();
+        var page = new PageRequest(state.Page, state.PageSize, sort?.SortBy, sort?.Descending ?? false);
+        var result = await Students.SearchAsync(new StudentFilter(null, _classId, _sectionId, _status, _search), page, ct);
+        _total = result.TotalCount;
+        _subtitle = $"{_total:N0} student(s) · active session";
+        StateHasChanged();
+        return new GridData<StudentListRow> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task ReloadAsync() => _grid.ReloadServerData();
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+}

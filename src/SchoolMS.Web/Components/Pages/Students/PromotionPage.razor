@@ -1,0 +1,156 @@
+@page "/students/promotion"
+@attribute [Authorize(Policy = Permissions.Students.Promote)]
+@inject PromotionService Promotion
+@inject LookupService Lookups
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+
+<PageTitle>Promotion · SchoolMS</PageTitle>
+<PageHeader Title="Year-end promotion" Subtitle="Move a section into next session's class. Detain or graduate students individually." Icon="@Icons.Material.Outlined.Upgrade" />
+
+<MudGrid Spacing="3" Class="mb-4">
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Style="height:100%">
+            <MudText Typo="Typo.overline" Class="muted">From</MudText>
+            <div class="d-flex gap-3 flex-wrap">
+                <MudSelect T="Guid" Value="_fromSession" ValueChanged="FromSessionChanged" Label="Session" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:150px">
+                    @foreach (var s in _sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+                </MudSelect>
+                <SectionPicker SectionId="_fromSection" SectionIdChanged="FromSectionChanged" Class="flex-grow-1" />
+            </div>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Style="height:100%">
+            <MudText Typo="Typo.overline" Class="muted">To</MudText>
+            <div class="d-flex gap-3 flex-wrap">
+                <MudSelect T="Guid" Value="_toSession" ValueChanged="ToSessionChanged" Label="Session" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:150px">
+                    @foreach (var s in _sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+                </MudSelect>
+                @if (_plan is { IsFinalClass: false })
+                {
+                    <SectionPicker @bind-SectionId="_toSection" @bind-ClassId="_toClass" Class="flex-grow-1" />
+                }
+                else if (_plan is { IsFinalClass: true })
+                {
+                    <MudText Class="muted align-self-center">Final class: passing students graduate.</MudText>
+                }
+            </div>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@if (_plan is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Upgrade" Title="Choose a section" Text="Pick the session and section to promote from, and the session to promote into." />
+}
+else
+{
+    <MudPaper Class="pa-4">
+        <div class="d-flex gap-2 align-center mb-3 flex-wrap">
+            <MudText Typo="Typo.h6">@_plan.SourceClassName — @_plan.Candidates.Count students</MudText>
+            <MudSpacer />
+            <MudChip T="string" Color="Color.Success" Size="Size.Small">@Count(PromotionDecision.Promote) promote</MudChip>
+            <MudChip T="string" Color="Color.Warning" Size="Size.Small">@Count(PromotionDecision.Detain) detain</MudChip>
+            <MudChip T="string" Color="Color.Info" Size="Size.Small">@Count(PromotionDecision.Graduate) graduate</MudChip>
+            <MudChip T="string" Size="Size.Small">@Count(PromotionDecision.Skip) skip</MudChip>
+            <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small">
+                <MudButton OnClick="@(() => SetAll(_plan.IsFinalClass ? PromotionDecision.Graduate : PromotionDecision.Promote))">@(_plan.IsFinalClass ? "Graduate all" : "Promote all")</MudButton>
+                <MudButton OnClick="@(() => SetAll(PromotionDecision.Detain))">Detain all</MudButton>
+            </MudButtonGroup>
+        </div>
+        @if (_plan.IsFinalClass)
+        {
+            <MudAlert Severity="Severity.Info" Dense Class="mb-3">This is the final class. Passing students will be marked as graduated.</MudAlert>
+        }
+        <MudTable Items="_plan.Candidates" Dense Hover Elevation="0">
+            <HeaderContent>
+                <MudTh>Roll</MudTh><MudTh>Adm. no.</MudTh><MudTh>Name</MudTh><MudTh>Result</MudTh><MudTh>Decision</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.RollNo</MudTd>
+                <MudTd>@context.AdmissionNo</MudTd>
+                <MudTd>@context.FullName</MudTd>
+                <MudTd>
+                    @if (context.AlreadyEnrolled) { <MudChip T="string" Size="Size.Small">Already moved</MudChip> }
+                    else if (context.Passed == true) { <MudChip T="string" Size="Size.Small" Color="Color.Success">Pass</MudChip> }
+                    else if (context.Passed == false) { <MudChip T="string" Size="Size.Small" Color="Color.Error">Fail</MudChip> }
+                    else { <span class="muted">—</span> }
+                </MudTd>
+                <MudTd>
+                    <MudToggleGroup T="PromotionDecision" @bind-Value="context.Decision" Size="Size.Small" Disabled="context.AlreadyEnrolled" CheckMark="false" Color="@DecisionColor(context.Decision)">
+                        @if (_plan.IsFinalClass) { <MudToggleItem Value="PromotionDecision.Graduate" Text="Graduate" /> }
+                        else { <MudToggleItem Value="PromotionDecision.Promote" Text="Promote" /> }
+                        <MudToggleItem Value="PromotionDecision.Detain" Text="Detain" />
+                        <MudToggleItem Value="PromotionDecision.Skip" Text="Skip" />
+                    </MudToggleGroup>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText Class="muted pa-4">No active students in this section for the selected session.</MudText></NoRecordsContent>
+        </MudTable>
+        <div class="d-flex justify-end mt-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Upgrade" OnClick="RunAsync" Disabled="@(_busy || _plan.Candidates.All(c => c.Decision == PromotionDecision.Skip))">Apply promotion</MudButton>
+        </div>
+    </MudPaper>
+}
+
+@code {
+    private IReadOnlyList<LookupItem> _sessions = [];
+    private Guid _fromSession, _toSession;
+    private Guid? _fromSection, _toSection, _toClass;
+    private PromotionPlan? _plan;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Sessions are listed newest first; default: previous → newest.
+        _sessions = await Lookups.SessionsAsync();
+        if (_sessions.Count > 0) _toSession = _sessions[0].Id;
+        if (_sessions.Count > 1) _fromSession = _sessions[1].Id;
+    }
+
+    private int Count(PromotionDecision d) => _plan?.Candidates.Count(c => c.Decision == d) ?? 0;
+
+    private static Color DecisionColor(PromotionDecision d) => d switch
+    {
+        PromotionDecision.Promote => Color.Success,
+        PromotionDecision.Detain => Color.Warning,
+        PromotionDecision.Graduate => Color.Info,
+        _ => Color.Default,
+    };
+
+    private void SetAll(PromotionDecision d)
+    {
+        foreach (var c in _plan!.Candidates.Where(c => !c.AlreadyEnrolled)) c.Decision = d;
+    }
+
+    private async Task FromSessionChanged(Guid id) { _fromSession = id; await LoadAsync(); }
+    private async Task ToSessionChanged(Guid id) { _toSession = id; await LoadAsync(); }
+    private async Task FromSectionChanged(Guid? id) { _fromSection = id; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        _plan = null;
+        if (_fromSection is not { } section || _fromSession == Guid.Empty || _toSession == Guid.Empty) return;
+        _plan = await Promotion.PlanAsync(_fromSession, section, _toSession);
+        _toClass = _plan.SuggestedTargetClassId;
+        _toSection = null;
+    }
+
+    private async Task RunAsync()
+    {
+        var p = _plan!;
+        if (!await Dialogs.ConfirmAsync("Apply promotion",
+                $"Promote {Count(PromotionDecision.Promote)}, detain {Count(PromotionDecision.Detain)} and graduate {Count(PromotionDecision.Graduate)} students?", "Apply")) return;
+        _busy = true;
+        var request = new PromotionRequest(_fromSession, p.SourceSectionId, _toSession, _toSection,
+            p.Candidates.Select(c => (c.StudentId, c.Decision)).ToList());
+        var result = await Ui.RunAsync(() => Promotion.PromoteAsync(request));
+        _busy = false;
+        if (result is not null)
+        {
+            Ui.Success($"Done: {result.Promoted} promoted, {result.Detained} detained, {result.Graduated} graduated, {result.Skipped} skipped.");
+            await LoadAsync();
+        }
+    }
+}

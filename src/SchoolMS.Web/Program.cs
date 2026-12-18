@@ -109,6 +109,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 app.MapAppEndpoints();
+app.MapStudentEndpoints();
 
 app.Run();
 

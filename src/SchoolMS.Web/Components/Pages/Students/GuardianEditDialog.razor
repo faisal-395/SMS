@@ -1,0 +1,27 @@
+@inject StudentService Students
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        @if (SiblingCount > 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense Class="mb-3">This guardian is shared with @SiblingCount sibling(s). Changes apply to all of them.</MudAlert>
+        }
+        <GuardianFields Model="Model" AutoFocus />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public GuardianModel Model { get; set; } = default!;
+    [Parameter] public int SiblingCount { get; set; }
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => Students.UpdateGuardianAsync(Model), "Guardian updated.")) Dialog.Close(DialogResult.Ok(true));
+    }
+}

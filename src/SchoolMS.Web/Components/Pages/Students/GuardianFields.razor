@@ -1,0 +1,32 @@
+<MudGrid Spacing="2">
+    <MudItem xs="12" sm="6">
+        <MudTextField T="string" Value="Model.Cnic" ValueChanged="@(v => Changed(() => Model.Cnic = v))" Label="Guardian CNIC" Placeholder="35202-1234567-1"
+                      Variant="Variant.Outlined" DebounceInterval="500" Immediate AutoFocus="@AutoFocus" HelperText="Siblings are found automatically" />
+    </MudItem>
+    <MudItem xs="12" sm="6">
+        <MudTextField T="string" Value="Model.Mobile" ValueChanged="@(v => Changed(() => Model.Mobile = v))" Label="Guardian mobile" Placeholder="0300-1234567"
+                      Variant="Variant.Outlined" Required DebounceInterval="500" Immediate HelperText="Used for SMS alerts" />
+    </MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.Name" Label="Guardian name" Variant="Variant.Outlined" Required /></MudItem>
+    <MudItem xs="12" sm="6">
+        <MudSelect T="string" @bind-Value="Model.Relation" Label="Relation" Variant="Variant.Outlined">
+            @foreach (var r in StudentLists.Relations) { <MudSelectItem Value="r">@r</MudSelectItem> }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.WhatsApp" Label="WhatsApp no." Variant="Variant.Outlined" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.Occupation" Label="Occupation" Variant="Variant.Outlined" /></MudItem>
+    <MudItem xs="12"><MudTextField @bind-Value="Model.Address" Label="Home address" Variant="Variant.Outlined" Lines="2" /></MudItem>
+</MudGrid>
+
+@code {
+    [Parameter, EditorRequired] public GuardianModel Model { get; set; } = default!;
+    [Parameter] public bool AutoFocus { get; set; }
+    /// <summary>Raised when CNIC or mobile changes (for family lookup).</summary>
+    [Parameter] public EventCallback OnIdentityChanged { get; set; }
+
+    private async Task Changed(Action set)
+    {
+        set();
+        await OnIdentityChanged.InvokeAsync();
+    }
+}

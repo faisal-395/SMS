@@ -1,0 +1,45 @@
+@inject WithdrawalService Withdrawals
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        @if (_dues > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-3">
+                This student has <b>@Money.Format(_dues)</b> in unpaid fees.
+                <MudCheckBox T="bool" @bind-Value="_model.AcknowledgeDues" Color="Color.Warning" Label="Withdraw anyway (dues will be shown as not cleared)" Dense />
+            </MudAlert>
+        }
+        <DateField Label="Date of leaving" @bind-Value="Date" Class="mb-3" />
+        <MudSelect T="string" @bind-Value="_model.Reason" Label="Reason" Variant="Variant.Outlined" Class="mb-3">
+            @foreach (var r in StudentLists.WithdrawalReasons) { <MudSelectItem Value="r">@r</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="string" @bind-Value="_model.Conduct" Label="Conduct" Variant="Variant.Outlined" Class="mb-3">
+            @foreach (var c in new[] { "Excellent", "Very good", "Good", "Satisfactory" }) { <MudSelectItem Value="c">@c</MudSelectItem> }
+        </MudSelect>
+        <MudTextField @bind-Value="_model.Remarks" Label="Remarks (printed on the certificate)" Variant="Variant.Outlined" Lines="2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="SaveAsync" Disabled="@(_dues > 0 && !_model.AcknowledgeDues)">Withdraw student</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid StudentId { get; set; }
+    private readonly WithdrawalModel _model = new();
+    private decimal _dues;
+    private DateOnly? Date { get => _model.WithdrawalDate; set => _model.WithdrawalDate = value ?? DateOnly.FromDateTime(DateTime.Today); }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _model.StudentId = StudentId;
+        _dues = await Withdrawals.OutstandingAsync(StudentId);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(async () => { await Withdrawals.WithdrawAsync(_model); })) Dialog.Close(DialogResult.Ok(true));
+    }
+}

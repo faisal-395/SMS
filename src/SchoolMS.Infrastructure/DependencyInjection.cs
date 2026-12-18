@@ -54,6 +54,9 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         services.AddScoped<IIdentityService, IdentityService>();
+        services.AddSingleton<ISequenceGenerator, SequenceGenerator>();
+        services.AddSingleton<IExcelService, Excel.ExcelService>();
+        services.AddSingleton<Application.Printing.IPdfRenderer, Pdf.PdfRenderer>();
         return services;
     }
 

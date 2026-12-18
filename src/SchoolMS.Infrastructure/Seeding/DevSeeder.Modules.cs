@@ -16,6 +16,7 @@ public static partial class DevSeeder
         var factory = sp.GetRequiredService<AppDbContextFactory>();
         var ctx = new SeedContext();
         await SeedAcademicsAsync(sp, factory, ctx, ct);
+        await SeedStudentsAsync(sp, factory, school, ctx, ct);
     }
 
     /// <summary>Ids created by earlier seeding steps, used by later ones.</summary>

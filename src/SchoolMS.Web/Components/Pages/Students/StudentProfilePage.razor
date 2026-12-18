@@ -1,0 +1,295 @@
+@page "/students/{Id:guid}"
+@attribute [Authorize(Policy = Permissions.Students.View)]
+@inject StudentService Students
+@inject StudentDocumentService Docs
+@inject WithdrawalService Withdrawals
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject NavigationManager Nav
+
+@if (_p is null)
+{
+    <MudProgressLinear Indeterminate />
+}
+else
+{
+    var s = _p.Student;
+    <PageTitle>@s.FullName · SchoolMS</PageTitle>
+    <MudBreadcrumbs Items="_crumbs" Class="px-0 pt-0" />
+
+    @if (PrintForm)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-3" Variant="Variant.Filled">
+            Admission saved.
+            <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" Class="ml-3" Href="@($"/students/{Id}/admission-form.pdf")" Target="_blank" StartIcon="@Icons.Material.Filled.Print">Print admission form</MudButton>
+        </MudAlert>
+    }
+
+    <MudPaper Class="pa-5 mb-4">
+        <div class="d-flex gap-5 flex-wrap align-center">
+            <div class="text-center">
+                <MudAvatar Style="width:96px;height:96px;font-size:2rem" Color="@(s.Gender == Gender.Female ? Color.Secondary : Color.Primary)">
+                    @if (_p.PhotoPath is not null) { <MudImage Src="@($"/students/{Id}/photo?v={_photoVersion}")" ObjectFit="ObjectFit.Cover" /> }
+                    else { @(s.FullName.Length > 0 ? s.FullName[..1] : "?") }
+                </MudAvatar>
+                @if (_canEdit)
+                {
+                    <MudFileUpload T="IBrowserFile" Accept=".jpg,.jpeg,.png" FilesChanged="UploadPhotoAsync">
+                        <CustomContent>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@context.OpenFilePickerAsync" Class="mt-1">@(_p.PhotoPath is null ? "Add photo" : "Change")</MudButton>
+                        </CustomContent>
+                    </MudFileUpload>
+                }
+            </div>
+            <div class="flex-grow-1">
+                <MudText Typo="Typo.h5">@s.FullName</MudText>
+                <MudText Class="muted">@(s.Gender == Gender.Female ? "d/o" : "s/o") @s.FatherName</MudText>
+                <div class="d-flex gap-2 mt-2 flex-wrap">
+                    <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Outlined.Tag">@s.AdmissionNo</MudChip>
+                    <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Outlined.Class">@(_p.CurrentEnrollment is { } e ? $"{e.ClassName} - {e.SectionName} · Roll {e.RollNo}" : "Not enrolled this session")</MudChip>
+                    <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Outlined.FamilyRestroom">@_p.FamilyCode</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="@(_p.Status switch { StudentStatus.Active => Color.Success, StudentStatus.Withdrawn => Color.Error, _ => Color.Info })">@_p.Status</MudChip>
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Href="@($"/students/{Id}/admission-form.pdf")" Target="_blank">Admission form</MudButton>
+                @if (_p.Status == StudentStatus.Active)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Badge" Href="@($"/students/id-cards.pdf?ids={Id}")" Target="_blank">ID card</MudButton>
+                }
+                @if (_p.Status == StudentStatus.Active && _canEdit)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.SwapHoriz" OnClick="ChangeSectionAsync">Change section</MudButton>
+                }
+                @if (_p.Status == StudentStatus.Active && User.HasPermission(Permissions.Students.Withdraw))
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Logout" OnClick="WithdrawAsync">Withdraw</MudButton>
+                }
+                @if (_p.Withdrawal is not null)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.WorkspacePremium" Href="@($"/students/{Id}/slc.pdf")" Target="_blank">Leaving certificate</MudButton>
+                    @if (User.HasPermission(Permissions.Students.Withdraw))
+                    {
+                        <MudButton Variant="Variant.Text" OnClick="ReadmitAsync">Re-admit</MudButton>
+                    }
+                }
+            </div>
+        </div>
+        @if (_p.Withdrawal is { } w)
+        {
+            <MudAlert Severity="Severity.Error" Dense Class="mt-4">
+                Withdrawn on @w.Date.ToString("dd MMM yyyy") — @w.Reason. Certificate @w.SlcNo.
+                @if (w.OutstandingDues > 0) { <span> Dues at leaving: <b>@Money.Format(w.OutstandingDues)</b>.</span> }
+            </MudAlert>
+        }
+    </MudPaper>
+
+    <MudTabs Elevation="1" Rounded ApplyEffectsToContainer TabPanelsClass="pa-5" @bind-ActivePanelIndex="_tab">
+        <MudTabPanel Text="Info" Icon="@Icons.Material.Outlined.Info">
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <div class="d-flex align-center mb-2">
+                        <MudText Typo="Typo.h6" Class="flex-grow-1">Student</MudText>
+                        @if (_canEdit) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditStudentAsync">Edit</MudButton> }
+                    </div>
+                    <MudSimpleTable Dense Elevation="0" Bordered>
+                        <tbody>
+                            <tr><th style="width:40%">Admission date</th><td>@s.AdmissionDate.ToString("dd MMM yyyy")</td></tr>
+                            <tr><th>Date of birth</th><td>@(s.DateOfBirth?.ToString("dd MMM yyyy") ?? "—") @Age(s.DateOfBirth)</td></tr>
+                            <tr><th>Gender</th><td>@s.Gender</td></tr>
+                            <tr><th>B-Form no.</th><td>@(s.BFormNo ?? "—")</td></tr>
+                            <tr><th>Religion</th><td>@(s.Religion ?? "—")</td></tr>
+                            <tr><th>Blood group</th><td>@(s.BloodGroup ?? "—")</td></tr>
+                            <tr><th>Address</th><td>@(s.Address ?? "—")</td></tr>
+                            <tr><th>Previous school</th><td>@(s.PreviousSchool ?? "—")</td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="d-flex align-center mb-2">
+                        <MudText Typo="Typo.h6" Class="flex-grow-1">Guardian</MudText>
+                        @if (_canEdit) { <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditGuardianAsync">Edit</MudButton> }
+                    </div>
+                    <MudSimpleTable Dense Elevation="0" Bordered>
+                        <tbody>
+                            <tr><th style="width:40%">Name</th><td>@_p.Guardian.Name (@_p.Guardian.Relation)</td></tr>
+                            <tr><th>CNIC</th><td>@(_p.Guardian.Cnic ?? "—")</td></tr>
+                            <tr><th>Mobile</th><td>@(_p.Guardian.Mobile ?? "—")</td></tr>
+                            <tr><th>WhatsApp</th><td>@(_p.Guardian.WhatsApp ?? "—")</td></tr>
+                            <tr><th>Occupation</th><td>@(_p.Guardian.Occupation ?? "—")</td></tr>
+                            <tr><th>Address</th><td>@(_p.Guardian.Address ?? "—")</td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+
+                    <MudText Typo="Typo.h6" Class="mt-4 mb-2">Siblings (@_p.Siblings.Count)</MudText>
+                    @if (_p.Siblings.Count == 0) { <MudText Class="muted">No siblings in this school.</MudText> }
+                    @foreach (var sib in _p.Siblings)
+                    {
+                        <MudChip T="string" OnClick="@(() => Nav.NavigateTo($"/students/{sib.Id}"))" Icon="@Icons.Material.Outlined.Person">
+                            @sib.FullName @(sib.ClassLabel is null ? $"({sib.Status})" : $"· {sib.ClassLabel}")
+                        </MudChip>
+                    }
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+        <MudTabPanel Text="Fees" Icon="@Icons.Material.Outlined.Payments">
+            <StudentFeesTab StudentId="Id" />
+        </MudTabPanel>
+        <MudTabPanel Text="Attendance" Icon="@Icons.Material.Outlined.EventAvailable">
+            <StudentAttendanceTab StudentId="Id" />
+        </MudTabPanel>
+        <MudTabPanel Text="Results" Icon="@Icons.Material.Outlined.Grading">
+            <StudentResultsTab StudentId="Id" />
+        </MudTabPanel>
+        <MudTabPanel Text="@($"Documents ({_docs.Count})")" Icon="@Icons.Material.Outlined.Folder">
+            @if (_canEdit)
+            {
+                <div class="d-flex gap-3 align-center mb-3 flex-wrap">
+                    <MudTextField @bind-Value="_docTitle" Label="Document title" Placeholder="e.g. B-Form copy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:300px" />
+                    <MudFileUpload T="IBrowserFile" FilesChanged="UploadDocAsync" Accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                        <CustomContent>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync">Upload</MudButton>
+                        </CustomContent>
+                    </MudFileUpload>
+                </div>
+            }
+            <MudSimpleTable Dense Hover Elevation="0">
+                <thead><tr><th>Title</th><th>File</th><th>Size</th><th>Uploaded</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var d in _docs)
+                    {
+                        <tr>
+                            <td>@d.Title</td>
+                            <td><MudLink Href="@($"/students/documents/{d.Id}")" Target="_blank">@d.FileName</MudLink></td>
+                            <td>@(d.SizeBytes / 1024) KB</td>
+                            <td>@d.UploadedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            <td class="text-right">@if (_canEdit) { <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.Delete" OnClick="@(() => DeleteDocAsync(d))" /> }</td>
+                        </tr>
+                    }
+                    @if (_docs.Count == 0) { <tr><td colspan="5" class="muted">No documents uploaded.</td></tr> }
+                </tbody>
+            </MudSimpleTable>
+        </MudTabPanel>
+        <MudTabPanel Text="History" Icon="@Icons.Material.Outlined.Timeline">
+            <MudTimeline TimelinePosition="TimelinePosition.Start">
+                @foreach (var e in _p.Enrollments)
+                {
+                    <MudTimelineItem Color="@(e.IsActiveSession ? Color.Success : Color.Default)" Size="Size.Small">
+                        <MudText><b>@e.SessionName</b> — @e.ClassName - @e.SectionName (Roll @e.RollNo)</MudText>
+                    </MudTimelineItem>
+                }
+                <MudTimelineItem Size="Size.Small"><MudText>Admitted on @s.AdmissionDate.ToString("dd MMM yyyy")</MudText></MudTimelineItem>
+            </MudTimeline>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery(Name = "print")] public string? Print { get; set; }
+    private bool PrintForm => Print == "form";
+
+    private StudentProfile? _p;
+    private IReadOnlyList<DocumentRow> _docs = [];
+    private List<BreadcrumbItem> _crumbs = [];
+    private bool _canEdit;
+    private int _tab, _photoVersion;
+    private string? _docTitle;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.Students.Edit);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _p = await Students.GetProfileAsync(Id);
+        }
+        catch (ForbiddenException)
+        {
+            Nav.NavigateTo("/account/access-denied", forceLoad: true);
+            return;
+        }
+        _docs = await Docs.ListAsync(Id);
+        _crumbs = [new("Students", "/students"), new(_p.Student.FullName, null, disabled: true)];
+    }
+
+    private static string Age(DateOnly? dob)
+    {
+        if (dob is not { } d) return "";
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var years = today.Year - d.Year - (today.DayOfYear < d.DayOfYear ? 1 : 0);
+        return $"({years} years)";
+    }
+
+    private async Task EditStudentAsync()
+    {
+        var model = Clone(_p!.Student);
+        if (await Dialogs.OpenAsync<StudentEditDialog>("Edit student", new() { { d => d.Model, model } }, DialogExtensions.Medium)) await LoadAsync();
+    }
+
+    private async Task EditGuardianAsync()
+    {
+        var g = _p!.Guardian;
+        var model = new GuardianModel { Id = g.Id, Name = g.Name, Relation = g.Relation, Cnic = g.Cnic, Mobile = g.Mobile, WhatsApp = g.WhatsApp, Occupation = g.Occupation, Address = g.Address };
+        if (await Dialogs.OpenAsync<GuardianEditDialog>("Edit guardian", new() { { d => d.Model, model }, { d => d.SiblingCount, _p.Siblings.Count } }, DialogExtensions.Medium)) await LoadAsync();
+    }
+
+    private async Task ChangeSectionAsync()
+    {
+        if (await Dialogs.OpenAsync<ChangeSectionDialog>("Change section", new() { { d => d.StudentId, Id }, { d => d.Current, _p!.CurrentEnrollment } })) await LoadAsync();
+    }
+
+    private async Task WithdrawAsync()
+    {
+        if (await Dialogs.OpenAsync<WithdrawDialog>($"Withdraw {_p!.Student.FullName}", new() { { d => d.StudentId, Id } }))
+        {
+            await LoadAsync();
+            Ui.Success("Student withdrawn. You can print the School Leaving Certificate now.");
+        }
+    }
+
+    private async Task ReadmitAsync()
+    {
+        if (!await Dialogs.ConfirmAsync("Re-admit", $"Re-admit {_p!.Student.FullName}? The leaving certificate will be cancelled.", "Re-admit")) return;
+        if (await Ui.RunAsync(() => Withdrawals.ReadmitAsync(Id), "Student re-admitted.")) await LoadAsync();
+    }
+
+    private async Task UploadPhotoAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        var ok = await Ui.RunAsync(async () =>
+        {
+            await using var stream = file.OpenReadStream(StudentService.MaxPhotoBytes + 1);
+            await Students.SetPhotoAsync(Id, stream, file.Name);
+        }, "Photo updated.");
+        if (ok) { _photoVersion++; await LoadAsync(); }
+    }
+
+    private async Task UploadDocAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        var ok = await Ui.RunAsync(async () =>
+        {
+            await using var stream = file.OpenReadStream(StudentDocumentService.MaxBytes + 1);
+            await Docs.UploadAsync(Id, _docTitle ?? "", stream, file.Name, file.ContentType);
+        }, "Document uploaded.");
+        if (ok) { _docTitle = null; _docs = await Docs.ListAsync(Id); }
+    }
+
+    private async Task DeleteDocAsync(DocumentRow d)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete document", $"Delete {d.Title}?", "Delete")) return;
+        if (await Ui.RunAsync(() => Docs.DeleteAsync(d.Id), "Document deleted.")) _docs = await Docs.ListAsync(Id);
+    }
+
+    private static StudentEditModel Clone(StudentEditModel s) => new()
+    {
+        Id = s.Id, AdmissionNo = s.AdmissionNo, AdmissionDate = s.AdmissionDate, FullName = s.FullName, FatherName = s.FatherName, Gender = s.Gender,
+        DateOfBirth = s.DateOfBirth, BFormNo = s.BFormNo, Religion = s.Religion, Address = s.Address, PreviousSchool = s.PreviousSchool, BloodGroup = s.BloodGroup,
+    };
+}

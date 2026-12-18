@@ -1,0 +1,139 @@
+@page "/students/admit"
+@attribute [Authorize(Policy = Permissions.Students.Admit)]
+@inject StudentService Students
+@inject FluentValidation.IValidator<AdmissionModel> Validator
+@inject NavigationManager Nav
+@inject UiHelper Ui
+@inject IDialogService Dialogs
+
+<PageHeader Title="New admission" Subtitle="Guardian first: siblings already in the school are found by CNIC or mobile." Icon="@Icons.Material.Outlined.PersonAdd" />
+
+@if (_sessionId is null)
+{
+    <MudAlert Severity="Severity.Warning">There is no active session. Create one under <MudLink Href="/school/sessions">School setup → Sessions</MudLink> first.</MudAlert>
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" lg="8">
+            <MudPaper Class="pa-5 mb-4">
+                <div class="d-flex align-center mb-3 gap-2">
+                    <MudAvatar Color="Color.Primary" Size="Size.Small">1</MudAvatar>
+                    <MudText Typo="Typo.h6">Parent / guardian</MudText>
+                </div>
+                <GuardianFields Model="_model.Guardian" AutoFocus OnIdentityChanged="LookupFamilyAsync" />
+                @if (_match is not null)
+                {
+                    <MudAlert Severity="@(_model.ExistingFamilyId is null ? Severity.Info : Severity.Success)" Class="mt-4" Variant="Variant.Outlined">
+                        <div class="d-flex align-center flex-wrap gap-2">
+                            <div class="flex-grow-1">
+                                <b>Existing family @_match.FamilyCode</b> — @_match.Guardian.Name (@_match.Guardian.Mobile)<br />
+                                Children: @string.Join(", ", _match.Students.Select(s => $"{s.FullName}{(s.ClassLabel is null ? "" : $" ({s.ClassLabel})")}"))
+                            </div>
+                            @if (_model.ExistingFamilyId is null)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="LinkFamily">Link as sibling</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="UnlinkFamily">Unlink</MudButton>
+                            }
+                        </div>
+                    </MudAlert>
+                }
+            </MudPaper>
+
+            <MudPaper Class="pa-5 mb-4">
+                <div class="d-flex align-center mb-3 gap-2">
+                    <MudAvatar Color="Color.Primary" Size="Size.Small">2</MudAvatar>
+                    <MudText Typo="Typo.h6">Student</MudText>
+                </div>
+                <StudentFields Model="_model.Student" />
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" lg="4">
+            <MudPaper Class="pa-5 mb-4" Style="position:sticky;top:70px">
+                <div class="d-flex align-center mb-3 gap-2">
+                    <MudAvatar Color="Color.Primary" Size="Size.Small">3</MudAvatar>
+                    <MudText Typo="Typo.h6">Class</MudText>
+                </div>
+                <SectionPicker SectionId="_sectionId" SectionIdChanged="OnSectionChanged" Required Margin="Margin.Normal" Class="mb-3" />
+                <MudTextField @bind-Value="_model.RollNo" Label="Roll no." Variant="Variant.Outlined" HelperText="Suggested automatically" Class="mb-4" />
+
+                <MudDivider Class="mb-4" />
+                <MudText Typo="Typo.subtitle2" Class="mb-1">Summary</MudText>
+                <MudText Typo="Typo.body2"><b>@(string.IsNullOrWhiteSpace(_model.Student.FullName) ? "—" : _model.Student.FullName)</b></MudText>
+                <MudText Typo="Typo.body2" Class="muted">@(_model.ExistingFamilyId is null ? "New family" : $"Sibling in family {_match?.FamilyCode}")</MudText>
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth Size="Size.Large" Class="mt-4" StartIcon="@Icons.Material.Filled.Check"
+                           OnClick="SaveAsync" Disabled="_busy">@(_busy ? "Saving…" : "Admit student")</MudButton>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private readonly AdmissionModel _model = new();
+    private Guid? _sessionId, _sectionId;
+    private FamilyMatch? _match;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessionId = await Students.ActiveSessionIdAsync();
+        if (_sessionId is { } sid) _model.SessionId = sid;
+    }
+
+    private async Task OnSectionChanged(Guid? id)
+    {
+        _sectionId = id;
+        _model.SectionId = id ?? Guid.Empty;
+        _model.RollNo = id is { } s && _sessionId is { } sess ? await Students.NextRollNoAsync(sess, s) : null;
+    }
+
+    private async Task LookupFamilyAsync()
+    {
+        var match = await Students.FindFamilyAsync(_model.Guardian.Cnic, _model.Guardian.Mobile);
+        if (match?.FamilyId != _match?.FamilyId) _model.ExistingFamilyId = null;
+        _match = match;
+    }
+
+    private void LinkFamily()
+    {
+        if (_match is null) return;
+        _model.ExistingFamilyId = _match.FamilyId;
+        var g = _match.Guardian;
+        _model.Guardian.Id = g.Id;
+        _model.Guardian.Name = g.Name;
+        _model.Guardian.Relation = g.Relation;
+        _model.Guardian.Cnic ??= g.Cnic;
+        _model.Guardian.Mobile = g.Mobile;
+        _model.Guardian.WhatsApp ??= g.WhatsApp;
+        _model.Guardian.Occupation ??= g.Occupation;
+        _model.Guardian.Address ??= g.Address;
+        if (string.IsNullOrWhiteSpace(_model.Student.FatherName) && g.Relation == "Father") _model.Student.FatherName = g.Name;
+        Ui.Info($"Linked to family {_match.FamilyCode}. Sibling discounts apply automatically.");
+    }
+
+    private void UnlinkFamily() => _model.ExistingFamilyId = null;
+
+    private async Task SaveAsync()
+    {
+        var result = await Validator.ValidateAsync(_model);
+        if (!result.IsValid)
+        {
+            Ui.Warn(string.Join(" ", result.Errors.Select(e => e.ErrorMessage).Distinct().Take(4)));
+            return;
+        }
+        _busy = true;
+        var id = await Ui.RunAsync(() => Students.AdmitAsync(_model));
+        _busy = false;
+        if (id == default) return;
+
+        var print = await Dialogs.ShowMessageBoxAsync("Student admitted", $"{_model.Student.FullName} has been admitted. Print the admission form now?",
+            yesText: "Print form", cancelText: "Not now");
+        if (print == true) Nav.NavigateTo($"/students/{id}?print=form");
+        else Nav.NavigateTo($"/students/{id}");
+    }
+}

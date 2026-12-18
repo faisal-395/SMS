@@ -1,0 +1,32 @@
+<MudGrid Spacing="2">
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FullName" Label="Student name" Variant="Variant.Outlined" Required AutoFocus="@AutoFocus" /></MudItem>
+    <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FatherName" Label="Father's name" Variant="Variant.Outlined" Required /></MudItem>
+    <MudItem xs="12" sm="4">
+        <MudRadioGroup T="Gender" @bind-Value="Model.Gender">
+            <MudRadio T="Gender" Value="Gender.Male" Color="Color.Primary">Male</MudRadio>
+            <MudRadio T="Gender" Value="Gender.Female" Color="Color.Secondary">Female</MudRadio>
+        </MudRadioGroup>
+    </MudItem>
+    <MudItem xs="12" sm="4"><DateField Label="Date of birth" @bind-Value="Model.DateOfBirth" Clearable /></MudItem>
+    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.BFormNo" Label="B-Form no." Placeholder="35202-1234567-1" Variant="Variant.Outlined" /></MudItem>
+    <MudItem xs="12" sm="4">
+        <MudSelect T="string" @bind-Value="Model.Religion" Label="Religion" Variant="Variant.Outlined" Clearable>
+            @foreach (var r in StudentLists.Religions) { <MudSelectItem Value="r">@r</MudSelectItem> }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <MudSelect T="string" @bind-Value="Model.BloodGroup" Label="Blood group" Variant="Variant.Outlined" Clearable>
+            @foreach (var b in StudentLists.BloodGroups) { <MudSelectItem Value="b">@b</MudSelectItem> }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="4"><DateField Label="Admission date" @bind-Value="AdmissionDate" /></MudItem>
+    <MudItem xs="12" sm="8"><MudTextField @bind-Value="Model.Address" Label="Address" Variant="Variant.Outlined" HelperText="Leave empty to use the guardian's address" /></MudItem>
+    <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.AdmissionNo" Label="Admission no." Variant="Variant.Outlined" HelperText="@(Model.Id is null ? "Empty = automatic" : null)" /></MudItem>
+    <MudItem xs="12"><MudTextField @bind-Value="Model.PreviousSchool" Label="Previous school" Variant="Variant.Outlined" /></MudItem>
+</MudGrid>
+
+@code {
+    [Parameter, EditorRequired] public StudentEditModel Model { get; set; } = default!;
+    [Parameter] public bool AutoFocus { get; set; }
+    private DateOnly? AdmissionDate { get => Model.AdmissionDate; set => Model.AdmissionDate = value ?? DateOnly.FromDateTime(DateTime.Today); }
+}

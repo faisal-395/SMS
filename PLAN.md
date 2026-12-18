@@ -42,18 +42,18 @@ Entities: `School`, `AcademicSession`, `Class`, `Section`, `Subject`, `ClassSubj
 
 Entities: `Student`, `Guardian`, `Family`, `Enrollment`, `StudentDocument`, `Withdrawal`.
 
-- [ ] **Student:** admission no (auto, configurable prefix), admission date, full name, father name, gender, DOB, B-Form no, religion (optional), photo, address, previous school, blood group (optional), status (Active / Withdrawn / Graduated).
-- [ ] **Guardian:** name, relation, CNIC, mobile (used for SMS), WhatsApp no, occupation, address.
-- [ ] **Family:** siblings grouped under one family (same guardian). Used for sibling discounts and family vouchers.
-- [ ] **Enrollment:** student + session + section + roll no. A student has one enrollment per session.
-- [ ] **Admission form** page (student + guardian in one flow; link to an existing family by guardian CNIC or mobile).
-- [ ] **Student list:** server-side paging; filter by class, section, status; search by name, admission no or guardian mobile.
-- [ ] **Student profile page** with tabs: Info, Fees (Phase 3), Attendance (Phase 4), Results (Phase 5), Documents.
-- [ ] **Excel import** of existing students (template download → upload → validation preview → import). This is critical for onboarding schools that already have data.
-- [ ] **Promotion wizard:** pick a source session/class/section and a target session/class/section, list students with pass/fail (from results once Phase 5 exists; manual for now), and bulk promote. Detained students stay in the same class.
-- [ ] **Withdrawal:** date, reason, dues check (warn if fees are pending once Phase 3 exists), and a **School Leaving Certificate PDF**.
-- [ ] Printable admission form and student ID card PDFs.
-- [ ] Enforce the license `MaxStudents` limit on new admissions (stub until Phase 8).
+- [x] **Student:** admission no (auto, configurable prefix), admission date, full name, father name, gender, DOB, B-Form no, religion (optional), photo, address, previous school, blood group (optional), status (Active / Withdrawn / Graduated).
+- [x] **Guardian:** name, relation, CNIC, mobile (used for SMS), WhatsApp no, occupation, address.
+- [x] **Family:** siblings grouped under one family (same guardian). Used for sibling discounts and family vouchers.
+- [x] **Enrollment:** student + session + section + roll no. A student has one enrollment per session.
+- [x] **Admission form** page (student + guardian in one flow; link to an existing family by guardian CNIC or mobile).
+- [x] **Student list:** server-side paging; filter by class, section, status; search by name, admission no or guardian mobile.
+- [x] **Student profile page** with tabs: Info, Fees (Phase 3), Attendance (Phase 4), Results (Phase 5), Documents.
+- [x] **Excel import** of existing students (template download → upload → validation preview → import). This is critical for onboarding schools that already have data.
+- [x] **Promotion wizard:** pick a source session/class/section and a target session/class/section, list students with pass/fail (from results once Phase 5 exists; manual for now), and bulk promote. Detained students stay in the same class.
+- [x] **Withdrawal:** date, reason, dues check (warn if fees are pending once Phase 3 exists), and a **School Leaving Certificate PDF**.
+- [x] Printable admission form and student ID card PDFs.
+- [x] Enforce the license `MaxStudents` limit on new admissions (stub until Phase 8).
 
 **Done when:** students can be admitted, imported, searched, promoted and withdrawn, and the SLC prints correctly.
 

@@ -1,0 +1,45 @@
+@inject StudentService Students
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        @if (Current is not null)
+        {
+            <MudText Class="mb-3">Currently in <b>@Current.ClassName - @Current.SectionName</b> (roll @Current.RollNo).</MudText>
+        }
+        <SectionPicker SectionId="_sectionId" SectionIdChanged="OnSectionChanged" Required Margin="Margin.Normal" Class="mb-3" />
+        <MudTextField @bind-Value="_roll" Label="Roll no." Variant="Variant.Outlined" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_sectionId is null)">Move</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid StudentId { get; set; }
+    [Parameter] public EnrollmentRow? Current { get; set; }
+    private Guid? _sectionId;
+    private string? _roll;
+    private Guid _sessionId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sessionId = Current?.SessionId ?? await Students.ActiveSessionIdAsync() ?? Guid.Empty;
+        _sectionId = Current?.SectionId;
+        _roll = Current?.RollNo;
+    }
+
+    private async Task OnSectionChanged(Guid? id)
+    {
+        _sectionId = id;
+        if (id is { } s && s != Current?.SectionId) _roll = await Students.NextRollNoAsync(_sessionId, s);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => Students.ChangeSectionAsync(StudentId, _sessionId, _sectionId!.Value, _roll), "Section changed."))
+            Dialog.Close(DialogResult.Ok(true));
+    }
+}
