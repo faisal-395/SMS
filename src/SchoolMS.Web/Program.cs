@@ -26,6 +26,14 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 
 builder.Host.UseWindowsService(o => o.ServiceName = "SchoolMS");
 
+// An installed copy keeps its machine settings (connection string with the generated password, data folder) in
+// C:\ProgramData\SchoolMS\config\appsettings.Local.json, written by the installer and readable only by admins.
+// Environment variables and the command line still win.
+builder.Configuration
+    .AddJsonFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SchoolMS", "config", "appsettings.Local.json"), optional: true)
+    .AddEnvironmentVariables()
+    .AddCommandLine(args);
+
 var dataRoot = builder.Configuration["Storage:DataRoot"];
 var paths = new StoragePaths(string.IsNullOrWhiteSpace(dataRoot) ? builder.Environment.ContentRootPath : dataRoot);
 paths.EnsureCreated();

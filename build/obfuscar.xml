@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Obfuscar settings for the release build (run by build/publish.ps1 after dotnet publish).
+  Obfuscated: Domain, Application, Infrastructure, Licensing. Not obfuscated: SchoolMS.Web (Razor components are
+  found by name) and third-party libraries.
+  Public types and members keep their names (KeepPublicApi): EF Core maps entities, enums stored as text and
+  migrations by name, and the Web project calls the public services. Everything private/internal is renamed and
+  literal strings are hidden. Types that are serialized by name are marked [Obfuscation(Exclude = true)] in code.
+  {{IN}} (published folder) and {{OUT}} (output folder) are filled in by the publish scripts.
+-->
+<Obfuscator>
+  <Var name="InPath" value="{{IN}}" />
+  <Var name="OutPath" value="{{OUT}}" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <!-- Properties keep their names: EF Core expression trees (new X { A = ... }) need the property metadata. -->
+  <Var name="RenameProperties" value="false" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Var name="HideStrings" value="true" />
+  <Var name="OptimizeMethods" value="true" />
+  <Var name="SuppressIldasm" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="ReuseNames" value="true" />
+  <Var name="RegenerateDebugInfo" value="false" />
+
+  <AssemblySearchPath path="{{IN}}" />
+
+  <Module file="{{IN}}/SchoolMS.Domain.dll">
+    <!-- Anonymous types: EF Core expressions (indexes, projections) need their property accessors intact. -->
+    <SkipType name="&lt;&gt;f__AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+  <Module file="{{IN}}/SchoolMS.Application.dll">
+    <!-- Anonymous types: EF Core expressions (indexes, projections) need their property accessors intact. -->
+    <SkipType name="&lt;&gt;f__AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+  <Module file="{{IN}}/SchoolMS.Infrastructure.dll">
+    <!-- EF Core migrations and the model snapshot are discovered by attribute, but keep them whole to be safe. -->
+    <SkipNamespace name="SchoolMS.Infrastructure.Persistence.Migrations" />
+    <!-- Anonymous types: EF Core expressions (indexes, projections) need their property accessors intact. -->
+    <SkipType name="&lt;&gt;f__AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+
+  </Module>
+  <Module file="{{IN}}/SchoolMS.Licensing.dll">
+    <!-- Anonymous types: EF Core expressions (indexes, projections) need their property accessors intact. -->
+    <SkipType name="&lt;&gt;f__AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+</Obfuscator>

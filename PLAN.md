@@ -171,28 +171,30 @@ Entities: `Staff`, `StaffAttendance`, `SalaryComponent`, `SalarySlip`.
 ## Phase 8 — Licensing, backup, protection, installer
 
 ### Licensing (`SchoolMS.Licensing` + `tools/SchoolMS.LicenseGen`)
-- [ ] **Machine ID:** SHA-256 of motherboard serial + system disk serial + machine GUID (WMI / registry), formatted as a short readable code shown on an "Activation" page.
-- [ ] **License file:** JSON `{ schoolName, machineId, edition, maxStudents, issuedAt, expiresAt, features[] }` + an **ECDSA P-256 signature** (`System.Security.Cryptography.ECDsa`). The public key is embedded in the app; the private key lives only with the LicenseGen tool.
-- [ ] Activation page: show the machine ID, upload or paste the license, verify, and store it in `data/license.lic`.
-- [ ] Status checks at startup and daily: Valid / ExpiringSoon (≤ 30 days → banner) / Expired / Invalid (→ read-only mode, from CLAUDE.md).
-- [ ] Detect clock tampering: store the last-seen date in the DB; if the system date goes backwards significantly, treat the license as Invalid.
-- [ ] LicenseGen console app: `licensegen --school "ABC School" --machine XXXX --expires 2027-12-31 --max-students 800 --key path/to/private.pem`.
+- [x] **Machine ID:** SHA-256 of motherboard serial + system disk serial + machine GUID (WMI / registry), formatted as a short readable code shown on an "Activation" page.
+- [x] **License file:** JSON `{ schoolName, machineId, edition, maxStudents, issuedAt, expiresAt, features[] }` + an **ECDSA P-256 signature** (`System.Security.Cryptography.ECDsa`). The public key is embedded in the app; the private key lives only with the LicenseGen tool.
+- [x] Activation page: show the machine ID, upload or paste the license, verify, and store it in `data/license.lic`.
+- [x] Status checks at startup and daily: Valid / ExpiringSoon (≤ 30 days → banner) / Expired / Invalid (→ read-only mode, from CLAUDE.md).
+- [x] Detect clock tampering: store the last-seen date in the DB; if the system date goes backwards significantly, treat the license as Invalid.
+- [x] LicenseGen console app: `licensegen --school "ABC School" --machine XXXX --expires 2027-12-31 --max-students 800 --key path/to/private.pem`.
 
 ### Backup & restore
-- [ ] Background service: daily `pg_dump` (custom format) to `backups/`, keeping the last 30, plus an optional second path (USB / D drive).
-- [ ] Backup now / restore from file pages (Admin only, with a confirm step; restore makes a safety backup first).
-- [ ] Dashboard warning if the last successful backup is more than 2 days old.
+- [x] Background service: daily `pg_dump` (custom format) to `backups/`, keeping the last 30, plus an optional second path (USB / D drive).
+- [x] Backup now / restore from file pages (Admin only, with a confirm step; restore makes a safety backup first).
+- [x] Dashboard warning if the last successful backup is more than 2 days old.
 
 ### Code protection
-- [ ] Release publish profile: `dotnet publish -c Release -r win-x64 --self-contained`, then run Obfuscar on Domain, Application, Infrastructure and Licensing (exclude EF entity/DTO names that break reflection; test the obfuscated build).
-- [ ] Strip PDBs from release output.
+- [x] Release publish profile: `dotnet publish -c Release -r win-x64 --self-contained`, then run Obfuscar on Domain, Application, Infrastructure and Licensing (exclude EF entity/DTO names that break reflection; test the obfuscated build).
+- [x] Strip PDBs from release output.
 
 ### Installer (`installer/setup.iss`, Inno Setup)
-- [ ] Installs the app to `C:\Program Files\SchoolMS`, data to `C:\ProgramData\SchoolMS` (uploads, backups, logs, license).
-- [ ] Installs PostgreSQL silently (or detects an existing one), sets a random strong password, keeps `listen_addresses = 'localhost'`, and writes the connection string.
-- [ ] Runs migrations, registers and starts the Windows Service, adds a Windows Firewall rule for the app port, and creates a desktop shortcut that opens `http://localhost:5080`.
-- [ ] Upgrade path: installing over an existing install backs up the DB, replaces the binaries, runs migrations and restarts the service.
-- [ ] Uninstaller keeps the data folder unless the user explicitly chooses to remove it.
+- [x] Installs the app to `C:\Program Files\SchoolMS`, data to `C:\ProgramData\SchoolMS` (uploads, backups, logs, license).
+- [x] Installs PostgreSQL silently (or detects an existing one), sets a random strong password, keeps `listen_addresses = 'localhost'`, and writes the connection string.
+- [x] Runs migrations, registers and starts the Windows Service, adds a Windows Firewall rule for the app port, and creates a desktop shortcut that opens `http://localhost:5080`.
+- [x] Upgrade path: installing over an existing install backs up the DB, replaces the binaries, runs migrations and restarts the service.
+- [x] Uninstaller keeps the data folder unless the user explicitly chooses to remove it.
+
+> Status: built and tested on Linux (licensing, activation, read-only, backups/restore, obfuscated build, win-x64 publish). The Inno Setup installer has **not yet been run on a real Windows PC**: do that before the pilot (see docs/RELEASE.md).
 
 **Done when:** a clean Windows PC goes from installer → activation → working app reachable from other LAN PCs; backups run; an expired license switches the app to read-only.
 

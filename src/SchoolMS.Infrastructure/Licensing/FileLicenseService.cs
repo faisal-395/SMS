@@ -112,12 +112,20 @@ public sealed class FileLicenseService(
         }
     }
 
+    private bool _logged;
+
     private void Set(Snapshot next)
     {
         var previous = _state;
         _state = next;
-        if (previous.Status != next.Status)
-            logger.LogInformation("Licence status: {Status} {Message}", next.Status, next.Message);
+        if (!_logged || previous.Status != next.Status || previous.Message != next.Message)
+        {
+            _logged = true;
+            if (next.Status is LicenseStatus.Valid or LicenseStatus.ExpiringSoon)
+                logger.LogInformation("Licence status: {Status}, {School}, until {Expires}", next.Status, next.License?.SchoolName, next.License?.ExpiresAt);
+            else
+                logger.LogWarning("Licence status: {Status}. {Message}", next.Status, next.Message);
+        }
     }
 }
 

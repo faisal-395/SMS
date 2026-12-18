@@ -60,6 +60,7 @@ public static class LicenseCodec
         Features = (l.Features ?? []).Select(f => f.Trim()).Where(f => f.Length > 0).ToArray(),
     };
 
+    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
     private sealed record FileShape(
         [property: JsonPropertyName("license")] LicenseData License,
         [property: JsonPropertyName("signature")] string Signature);

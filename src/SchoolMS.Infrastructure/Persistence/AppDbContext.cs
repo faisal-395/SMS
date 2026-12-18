@@ -77,6 +77,7 @@ public partial class AppDbContext(
     private static readonly MethodInfo ApplyFiltersMethod =
         typeof(AppDbContext).GetMethod(nameof(ApplyFilters), BindingFlags.NonPublic | BindingFlags.Instance)!;
 
+    [Obfuscation(Exclude = true)] // found by name above
     private void ApplyFilters<T>(ModelBuilder builder) where T : BaseEntity
     {
         var entity = builder.Entity<T>();
