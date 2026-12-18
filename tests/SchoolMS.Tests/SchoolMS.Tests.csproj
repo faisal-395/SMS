@@ -17,5 +17,6 @@
     <ProjectReference Include="..\..\src\SchoolMS.Application\SchoolMS.Application.csproj" />
     <ProjectReference Include="..\..\src\SchoolMS.Infrastructure\SchoolMS.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\SchoolMS.Licensing\SchoolMS.Licensing.csproj" />
+    <ProjectReference Include="..\..\src\SchoolMS.Web\SchoolMS.Web.csproj" />
   </ItemGroup>
 </Project>

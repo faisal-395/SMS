@@ -6,13 +6,15 @@ using SchoolMS.Domain.Students;
 
 namespace SchoolMS.Application.Students;
 
-public sealed class StudentDocumentService(IAppDbContextFactory dbFactory, ICurrentUser user, StoragePaths paths)
+public sealed class StudentDocumentService(IAppDbContextFactory dbFactory, ICurrentUser user, StoragePaths paths, Academics.AccessScope scope)
 {
     public const long MaxBytes = 10 * 1024 * 1024;
     private static readonly string[] Allowed = [".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"];
 
     public async Task<IReadOnlyList<DocumentRow>> ListAsync(Guid studentId, CancellationToken ct = default)
     {
+        user.Demand(Permissions.Students.View);
+        await scope.EnsureStudentAsync(studentId, ct);
         await using var db = dbFactory.Create();
         return await db.StudentDocuments.AsNoTracking().Where(d => d.StudentId == studentId).OrderByDescending(d => d.CreatedAt)
             .Select(d => new DocumentRow(d.Id, d.Title, d.FileName, d.ContentType, d.SizeBytes, d.CreatedAt)).ToListAsync(ct);
@@ -59,7 +61,9 @@ public sealed class StudentDocumentService(IAppDbContextFactory dbFactory, ICurr
     public async Task<(string Path, string FileName, string ContentType)?> GetFileAsync(Guid documentId, CancellationToken ct = default)
     {
         await using var db = dbFactory.Create();
+        user.Demand(Permissions.Students.View);
         var doc = await db.StudentDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
+        if (doc is not null) await scope.EnsureStudentAsync(doc.StudentId, ct);
         var full = paths.ResolveUpload(doc?.StoredPath);
         return doc is null || full is null || !File.Exists(full) ? null : (full, doc.FileName, doc.ContentType);
     }

@@ -312,6 +312,8 @@ public sealed class StudentService(
     /// <summary>For the photo endpoint: returns the file path if the current user may see the student.</summary>
     public async Task<string?> GetPhotoFileAsync(Guid studentId, CancellationToken ct = default)
     {
+        user.Demand(Permissions.Students.View);
+        await scope.EnsureStudentAsync(studentId, ct);
         await using var db = dbFactory.Create();
         var path = await db.Students.AsNoTracking().Where(s => s.Id == studentId).Select(s => s.PhotoPath).FirstOrDefaultAsync(ct);
         return paths.ResolveUpload(path);

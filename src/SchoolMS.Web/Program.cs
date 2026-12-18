@@ -65,6 +65,7 @@ builder.Services.AddApplication();
 var devUnlimitedLicense = builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Licensing:DevUnlimited", true);
 builder.Services.AddInfrastructure(builder.Configuration, paths, devUnlimitedLicense);
 builder.Services.AddWebServices();
+builder.Services.AddSingleton<SecurityWarnings>();
 
 // Auth: Identity cookies + permission policies.
 builder.Services.AddCascadingAuthenticationState();
@@ -120,16 +121,22 @@ if (args.Contains("--backup") || args.Contains("--migrate"))
 }
 
 await app.Services.InitialiseDatabaseAsync();
+app.Services.GetRequiredService<SecurityWarnings>().Items =
+    await SchoolMS.Infrastructure.Security.SecurityCheck.RunAsync(app.Services, app.Environment.IsDevelopment());
 // DevSeed=false lets you try the first-run wizard in development.
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue("DevSeed", true))
 {
     await app.Services.SeedDevelopmentDataAsync();
+    // Phase 9 performance check: DevSeed:PerfStudents=2000 tops the school up to 2,000 students and 24,000 vouchers.
+    if (app.Configuration.GetValue("DevSeed:PerfStudents", 0) is > 0 and var perfStudents)
+        await app.Services.SeedPerformanceDataAsync(perfStudents);
 }
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
     ex is not null || ctx.Response.StatusCode >= 500 ? Serilog.Events.LogEventLevel.Error : Serilog.Events.LogEventLevel.Debug);
@@ -138,6 +145,7 @@ app.UseAuthentication();
 app.UseMiddleware<CurrentUserMiddleware>();
 app.UseMiddleware<SetupRedirectMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<AppExceptionMiddleware>();
 app.UseAntiforgery();
 
 app.MapStaticAssets();

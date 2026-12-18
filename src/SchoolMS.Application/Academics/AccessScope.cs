@@ -43,6 +43,21 @@ public sealed class AccessScope(ICurrentUser user, IAppDbContextFactory dbFactor
         if (allowed is not null && !allowed.Contains(sectionId)) throw new Common.ForbiddenException();
     }
 
+    /// <summary>
+    /// For lookups by student id (photo, documents): a teacher may only reach students enrolled
+    /// in one of their sections in the active session.
+    /// </summary>
+    public async Task EnsureStudentAsync(Guid studentId, CancellationToken ct = default)
+    {
+        if (!IsRestricted) return;
+        await using var db = dbFactory.Create();
+        var current = await db.Enrollments.AsNoTracking()
+            .Where(e => e.StudentId == studentId && e.Session!.IsActive)
+            .Select(e => new { e.SessionId, e.SectionId }).FirstOrDefaultAsync(ct);
+        if (current is null) throw new Common.ForbiddenException();
+        await EnsureSectionAsync(current.SessionId, current.SectionId, ct);
+    }
+
     public async Task EnsureSubjectAsync(Guid sessionId, Guid sectionId, Guid subjectId, CancellationToken ct = default)
     {
         var allowed = await AllowedSubjectIdsAsync(sessionId, sectionId, ct);

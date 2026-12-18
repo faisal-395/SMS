@@ -206,8 +206,8 @@ public class StudentTests(PostgresDatabase database) : IClassFixture<PostgresDat
     {
         var w = await NewWorldAsync();
         var students = Services.Students(w.F);
-        await students.AdmitAsync(Admission(w, "Ali", "0300-1000001", section: w.C1A));
-        await students.AdmitAsync(Admission(w, "Bilal", "0300-1000002", section: w.C1B));
+        var ali = await students.AdmitAsync(Admission(w, "Ali", "0300-1000001", section: w.C1A));
+        var bilal = await students.AdmitAsync(Admission(w, "Bilal", "0300-1000002", section: w.C1B));
         await students.AdmitAsync(Admission(w, "Hamza", "0300-1000003", section: w.C2A));
 
         Guid staffId;
@@ -233,6 +233,13 @@ public class StudentTests(PostgresDatabase database) : IClassFixture<PostgresDat
         var page = await students.SearchAsync(new StudentFilter(), new PageRequest(PageSize: 50));
         page.Items.Select(i => i.FullName).Should().BeEquivalentTo(["Bilal", "Hamza"]);
         (await students.SearchAsync(new StudentFilter(SectionId: w.C1A), new PageRequest())).Items.Should().BeEmpty();
+
+        // Lookups by id (photo and document downloads) are scoped too.
+        var docs = new StudentDocumentService(w.F, w.F.User, Services.Paths, Services.Scope(w.F));
+        await FluentActions.Awaiting(() => students.GetPhotoFileAsync(ali)).Should().ThrowAsync<ForbiddenException>();
+        await FluentActions.Awaiting(() => docs.ListAsync(ali)).Should().ThrowAsync<ForbiddenException>();
+        (await docs.ListAsync(bilal)).Should().BeEmpty();
+        (await students.GetPhotoFileAsync(bilal)).Should().BeNull();
     }
 
     [Fact]
