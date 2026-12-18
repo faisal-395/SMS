@@ -29,6 +29,14 @@ public static class NavItems
             new("Import from Excel", "/students/import", Icons.Material.Outlined.UploadFile, Permissions.Students.Import),
             new("Promotion", "/students/promotion", Icons.Material.Outlined.Upgrade, Permissions.Students.Promote),
         ]),
+        new("Attendance", Icons.Material.Outlined.EventAvailable,
+        [
+            new("Mark attendance", "/attendance", Icons.Material.Outlined.HowToReg, Permissions.Attendance.Mark, Exact: true),
+            new("Daily absentees", "/attendance/daily", Icons.Material.Outlined.Today, Permissions.Attendance.Reports),
+            new("Monthly register", "/attendance/register", Icons.Material.Outlined.CalendarViewMonth, Permissions.Attendance.Reports),
+            new("Attendance %", "/attendance/percent", Icons.Material.Outlined.Percent, Permissions.Attendance.Reports),
+            new("Holidays & settings", "/attendance/holidays", Icons.Material.Outlined.BeachAccess, Permissions.Attendance.Mark),
+        ]),
         new("Fees", Icons.Material.Outlined.Payments,
         [
             new("Collect fee", "/fees/collect", Icons.Material.Outlined.PointOfSale, Permissions.Fees.Collect),
@@ -40,6 +48,13 @@ public static class NavItems
             new("Fee structure", "/fees/structure", Icons.Material.Outlined.TableChart, Permissions.Fees.View),
             new("Fee heads", "/fees/heads", Icons.Material.Outlined.Category, Permissions.Fees.View),
             new("Fee settings", "/fees/settings", Icons.Material.Outlined.Tune, Permissions.Fees.Setup),
+        ]),
+        new("SMS", Icons.Material.Outlined.Sms,
+        [
+            new("Send SMS", "/sms/compose", Icons.Material.Outlined.Send, Permissions.Sms.Send),
+            new("Outbox", "/sms", Icons.Material.Outlined.Outbox, Permissions.Sms.Send, Exact: true),
+            new("Templates", "/sms/templates", Icons.Material.Outlined.TextSnippet, Permissions.Sms.Send),
+            new("SMS settings", "/sms/settings", Icons.Material.Outlined.SettingsInputAntenna, Permissions.Sms.Manage),
         ]),
         new("Staff & payroll", Icons.Material.Outlined.Badge,
         [

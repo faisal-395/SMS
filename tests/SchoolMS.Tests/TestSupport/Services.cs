@@ -1,9 +1,12 @@
 using SchoolMS.Application.Academics;
+using SchoolMS.Application.Attendance;
+using SchoolMS.Application.Messaging;
 using SchoolMS.Application.Abstractions;
 using SchoolMS.Application.Fees;
 using SchoolMS.Application.Staffing;
 using SchoolMS.Application.Students;
 using SchoolMS.Infrastructure.Excel;
+using SchoolMS.Infrastructure.Pdf;
 using SchoolMS.Infrastructure.Services;
 
 namespace SchoolMS.Tests.TestSupport;
@@ -37,6 +40,13 @@ public static class Services
     public static FeeCollectionService Collection(TestFactory f) => new(f, f.User, new SequenceGenerator(f.CurrentSchool), f.Clock, new PaymentValidator());
     public static FeeReportService FeeReports(TestFactory f) => new(f, f.User, new ExcelService(), f.Clock);
     public static FeeBalanceProvider Balance(TestFactory f) => new(f);
+
+    public static AttendanceService Attendance(TestFactory f) => new(f, f.User, f.CurrentSchool, Scope(f), f.Clock);
+    public static AttendanceSetupService AttendanceSetup(TestFactory f) => new(f, f.User, new HolidayValidator(), new AttendanceSettingsValidator());
+    public static AttendanceReportService AttendanceReports(TestFactory f) => new(f, f.User, Scope(f), f.Clock, f.CurrentSchool, Paths, new PdfRenderer());
+    public static SmsService Sms(TestFactory f, params ISmsGateway[] gateways) =>
+        new(f, f.User, f.CurrentSchool, f.Clock, FeeReports(f), gateways, new SmsTemplateValidator(), new SmsSettingsValidator());
+    public static SmsDispatcher Dispatcher(TestFactory f, params ISmsGateway[] gateways) => new(f, gateways, f.Clock);
 
     private sealed class FixedBalance(decimal dues) : IStudentBalanceProvider
     {

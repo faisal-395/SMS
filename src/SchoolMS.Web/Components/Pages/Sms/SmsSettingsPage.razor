@@ -1,0 +1,85 @@
+@page "/sms/settings"
+@attribute [Authorize(Policy = Permissions.Sms.Manage)]
+@inject SmsService Sms
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<SmsSettingsModel> Validator
+
+<PageHeader Title="SMS settings" Subtitle="Connect the SMS provider your school uses. Works with most Pakistani bulk-SMS APIs." Icon="@Icons.Material.Outlined.SettingsInputAntenna" />
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudForm @ref="_form" Model="_m" Validation="Validator.ForMud()">
+                <MudText Typo="Typo.subtitle2" Class="mb-1">Provider</MudText>
+                <MudRadioGroup T="SmsProvider" @bind-Value="_m.Provider" Class="mb-3">
+                    <MudRadio Value="SmsProvider.None" Color="Color.Primary">None — keep messages in the queue</MudRadio>
+                    <MudRadio Value="SmsProvider.Http" Color="Color.Primary">HTTP API (bulk SMS provider)</MudRadio>
+                </MudRadioGroup>
+                @if (_m.Provider == SmsProvider.Http)
+                {
+                    <MudTextField @bind-Value="_m.UrlTemplate" For="() => _m.UrlTemplate" Label="Send URL" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" Class="mb-3"
+                                  Placeholder="https://api.provider.pk/send?key=YOUR_KEY&to={to}&from={sender}&text={message}"
+                                  HelperText="Use {to}, {message} and {sender}. Values are URL-encoded automatically." />
+                    <MudTextField @bind-Value="_m.PostBodyTemplate" Label="POST body (optional)" Variant="Variant.Outlined" Lines="3" Sizing="InputSizing.Auto" Class="mb-3"
+                                  Placeholder='{"to":"{to}","text":"{message}","mask":"{sender}"}'
+                                  HelperText="Leave empty to send a GET request. A body starting with { is sent as JSON, otherwise as a form." />
+                    <div class="d-flex gap-3 flex-wrap">
+                        <MudTextField @bind-Value="_m.SenderId" Label="Sender ID / mask" Variant="Variant.Outlined" Style="max-width:220px" />
+                        <MudTextField @bind-Value="_m.SuccessMarker" Label="Success text (optional)" Variant="Variant.Outlined" Style="max-width:240px"
+                                      HelperText="e.g. OK — the reply must contain it" />
+                        <MudNumericField T="int" @bind-Value="_m.MaxAttempts" Label="Attempts before failing" Min="1" Max="10" Variant="Variant.Outlined" Style="max-width:180px" />
+                    </div>
+                    <MudSwitch T="bool" @bind-Value="_m.InternationalFormat" Color="Color.Primary" Class="mt-2" Label="Send numbers as 923001234567 (instead of 03001234567)" />
+                }
+            </MudForm>
+            <div class="d-flex mt-4"><MudSpacer /><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" StartIcon="@Icons.Material.Filled.Save">Save settings</MudButton></div>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-4 mb-3" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Send a test message</b></MudText>
+            <MudText Typo="Typo.body2" Class="muted mb-3">Sends straight away using the settings on this page (saved or not).</MudText>
+            <div class="d-flex gap-2 align-center">
+                <MudTextField @bind-Value="_testMobile" Label="Mobile" Placeholder="0300-1234567" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="TestAsync" Disabled="_testing" StartIcon="@Icons.Material.Outlined.Send">@(_testing ? "Sending…" : "Send test")</MudButton>
+            </div>
+            @if (_test is not null)
+            {
+                <MudAlert Class="mt-3" Severity="@(_test.Outcome == SmsSendOutcome.Sent ? Severity.Success : Severity.Error)" Dense>
+                    @(_test.Outcome == SmsSendOutcome.Sent ? "Provider accepted the message." : _test.Error)
+                    @if (_test.Reference is { Length: > 0 } r) { <div class="muted" style="font-size:.75rem">Reply: @r</div> }
+                </MudAlert>
+            }
+        </MudPaper>
+        <MudPaper Class="pa-4" Elevation="1" Outlined>
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>How sending works</b></MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">Messages are saved to the outbox first. A background service sends them every few seconds.</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">If the internet is down, messages simply wait and go out when the connection is back. Absence alerts that could not go out on the same day are dropped.</MudText>
+            <MudText Typo="Typo.body2">If the provider refuses a message it is retried a few times and then marked <b>Failed</b>; you can retry it from the outbox.</MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private SmsSettingsModel _m = new();
+    private MudForm _form = default!;
+    private string? _testMobile;
+    private SmsSendResult? _test;
+    private bool _testing;
+
+    protected override async Task OnInitializedAsync() => _m = await Sms.GetSettingsAsync();
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        await Ui.RunAsync(() => Sms.SaveSettingsAsync(_m), "SMS settings saved.");
+    }
+
+    private async Task TestAsync()
+    {
+        _testing = true;
+        _test = await Ui.RunAsync(() => Sms.SendTestAsync(_m, _testMobile ?? ""));
+        _testing = false;
+    }
+}

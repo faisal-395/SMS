@@ -57,6 +57,12 @@ public static class DependencyInjection
         services.AddSingleton<ISequenceGenerator, SequenceGenerator>();
         services.AddSingleton<IExcelService, Excel.ExcelService>();
         services.AddSingleton<Application.Printing.IPdfRenderer, Pdf.PdfRenderer>();
+
+        // SMS: gateways are picked by the provider chosen in SMS settings; the worker drains the outbox.
+        services.AddHttpClient(Sms.HttpSmsGateway.ClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddTransient<Application.Messaging.ISmsGateway, Sms.NullSmsGateway>();
+        services.AddTransient<Application.Messaging.ISmsGateway, Sms.HttpSmsGateway>();
+        services.AddHostedService<Sms.SmsOutboxWorker>();
         return services;
     }
 

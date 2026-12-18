@@ -1,0 +1,178 @@
+@page "/sms/compose"
+@attribute [Authorize(Policy = Permissions.Sms.Send)]
+@using SchoolMS.Application.Students
+@inject SmsService Sms
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject IClock Clock
+@inject NavigationManager Nav
+
+<PageHeader Title="Send SMS" Subtitle="Messages are queued and sent by the outbox as soon as the SMS provider is reachable." Icon="@Icons.Material.Outlined.Sms">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Outbox" Href="/sms">Outbox</MudButton>
+</PageHeader>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>1. Who should get it?</b></MudText>
+            <MudChipSet T="SmsAudience" SelectedValue="_r.Audience" SelectedValueChanged="AudienceChanged" SelectionMode="SelectionMode.SingleSelection" Variant="Variant.Outlined" SelectedColor="Color.Primary" CheckMark>
+                <MudChip T="SmsAudience" Value="SmsAudience.School" Icon="@Icons.Material.Outlined.Apartment" Text="Whole school" />
+                <MudChip T="SmsAudience" Value="SmsAudience.Class" Icon="@Icons.Material.Outlined.Class" Text="A class" />
+                <MudChip T="SmsAudience" Value="SmsAudience.Section" Icon="@Icons.Material.Outlined.Groups" Text="A section" />
+                <MudChip T="SmsAudience" Value="SmsAudience.Students" Icon="@Icons.Material.Outlined.Person" Text="Selected students" />
+            </MudChipSet>
+            <div class="mt-3">
+                @switch (_r.Audience)
+                {
+                    case SmsAudience.Class:
+                        <MudSelect T="Guid?" @bind-Value="_r.ClassId" @bind-Value:after="Invalidate" Label="Class" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px">
+                            @foreach (var c in _classes) { <MudSelectItem T="Guid?" Value="@c.Id">@c.Name</MudSelectItem> }
+                        </MudSelect>
+                        break;
+                    case SmsAudience.Section:
+                        <SectionPicker @bind-SectionId="_r.SectionId" @bind-SectionId:after="Invalidate" />
+                        break;
+                    case SmsAudience.Students:
+                        <StudentSearchBox Value="_pick" ValueChanged="AddStudent" Label="Add a student" />
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            @foreach (var s in _students)
+                            {
+                                var st = s;
+                                <MudChip T="string" OnClose="@(() => RemoveStudent(st))" Color="Color.Primary" Variant="Variant.Outlined">@st.FullName (@st.AdmissionNo)</MudChip>
+                            }
+                        </div>
+                        break;
+                }
+            </div>
+            @if (_r.Audience != SmsAudience.Students)
+            {
+                <MudSwitch T="bool" @bind-Value="_r.OnePerFamily" @bind-Value:after="Invalidate" Color="Color.Primary" Class="mt-2"
+                           Label="One message per family (siblings share a guardian's phone)" />
+            }
+
+            <MudText Typo="Typo.subtitle1" Class="mt-5 mb-2"><b>2. Message</b></MudText>
+            <div class="d-flex gap-3 flex-wrap mb-3">
+                <MudSelect T="Guid?" Value="_templateId" ValueChanged="TemplateChanged" Label="Start from a template" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="min-width:260px">
+                    @foreach (var t in _templates) { <MudSelectItem T="Guid?" Value="@t.Id">@t.Name</MudSelectItem> }
+                </MudSelect>
+                <DateField Value="_r.Date" ValueChanged="@(d => { _r.Date = d; Invalidate(); })" Label="Value for {Date}" Margin="Margin.Dense" Style="max-width:180px" />
+            </div>
+            <SmsBodyEditor Value="@_r.Body" ValueChanged="@(v => { _r.Body = v; Invalidate(); })"
+                           Placeholders="@(["StudentName", "FatherName", "Class", "AdmissionNo", "Date", "SchoolName", "SchoolPhone"])" />
+
+            <div class="d-flex gap-2 mt-4">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Preview" OnClick="PreviewAsync" Disabled="_busy">Preview recipients</MudButton>
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Send" OnClick="QueueAsync" Disabled="@(_busy || _preview is null || _preview.Recipients.Count == 0)">
+                    @(_preview is null ? "Queue messages" : $"Queue {_preview.Recipients.Count} message(s)")
+                </MudButton>
+            </div>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-4" Elevation="1" Style="position:sticky; top:72px">
+            <MudText Typo="Typo.subtitle1" Class="mb-3"><b>Preview</b></MudText>
+            @if (_preview is null)
+            {
+                <MudText Class="muted">Choose who gets it and write the message, then press <b>Preview recipients</b>.</MudText>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Text">@_preview.Recipients.Count recipient(s)</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Text">@_preview.Parts SMS in total</MudChip>
+                    @if (_preview.SkippedNoMobile > 0) { <MudChip T="string" Color="Color.Warning" Variant="Variant.Text">@_preview.SkippedNoMobile without a valid mobile</MudChip> }
+                    @if (_preview.Duplicates > 0) { <MudChip T="string" Variant="Variant.Text">@_preview.Duplicates duplicate(s) skipped</MudChip> }
+                </div>
+                @foreach (var r in _preview.Recipients.Take(3))
+                {
+                    <MudText Typo="Typo.caption" Class="muted">To @r.Mobile · @r.StudentName</MudText>
+                    <div class="sms-preview mb-3">@r.Text</div>
+                }
+                @if (_preview.Recipients.Count > 3)
+                {
+                    <MudExpansionPanels Elevation="0">
+                        <MudExpansionPanel Text="@($"All {_preview.Recipients.Count} recipients")">
+                            <MudSimpleTable Dense Style="max-height:300px; overflow:auto">
+                                <tbody>
+                                    @foreach (var r in _preview.Recipients) { <tr><td>@r.StudentName</td><td>@r.Mobile</td></tr> }
+                                </tbody>
+                            </MudSimpleTable>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                }
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    [SupplyParameterFromQuery(Name = "template")] public Guid? Template { get; set; }
+    private readonly BulkSmsRequest _r = new();
+    private IReadOnlyList<LookupItem> _classes = [];
+    private IReadOnlyList<SmsTemplateRow> _templates = [];
+    private readonly List<StudentListRow> _students = [];
+    private StudentListRow? _pick;
+    private Guid? _templateId;
+    private SmsPreview? _preview;
+    private bool _busy;
+    [Inject] private LookupService Lookups { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _r.Date = Clock.Today;
+        _classes = await Lookups.ClassesAsync();
+        _templates = (await Sms.TemplatesAsync(SmsPurpose.General)).Where(t => t.IsActive).ToList();
+        if (Template is { } id) await TemplateChanged(id);
+    }
+
+    private void Invalidate() => _preview = null;
+
+    private void AudienceChanged(SmsAudience a)
+    {
+        _r.Audience = a;
+        Invalidate();
+    }
+
+    private Task TemplateChanged(Guid? id)
+    {
+        _templateId = id;
+        if (_templates.FirstOrDefault(t => t.Id == id) is { } t) _r.Body = t.Body;
+        Invalidate();
+        return Task.CompletedTask;
+    }
+
+    private void AddStudent(StudentListRow? s)
+    {
+        if (s is not null && _students.All(x => x.Id != s.Id)) _students.Add(s);
+        _pick = null;
+        Invalidate();
+    }
+
+    private void RemoveStudent(StudentListRow s)
+    {
+        _students.Remove(s);
+        Invalidate();
+    }
+
+    private async Task PreviewAsync()
+    {
+        _r.StudentIds = _students.Select(s => s.Id).ToList();
+        _busy = true;
+        _preview = await Ui.RunAsync(() => Sms.PreviewBulkAsync(_r));
+        _busy = false;
+    }
+
+    private async Task QueueAsync()
+    {
+        if (_preview is null) return;
+        if (!await Dialogs.ConfirmAsync("Queue messages", $"Queue {_preview.Recipients.Count} message(s) ({_preview.Parts} SMS)?", "Queue")) return;
+        _busy = true;
+        var result = await Ui.RunAsync(() => Sms.QueueBulkAsync(_r));
+        _busy = false;
+        if (result is null) return;
+        Ui.Success($"{result.Queued} message(s) queued.");
+        Nav.NavigateTo("/sms");
+    }
+}

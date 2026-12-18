@@ -111,6 +111,7 @@ app.MapRazorComponents<App>()
 app.MapAppEndpoints();
 app.MapStudentEndpoints();
 app.MapFeeEndpoints();
+app.MapAttendanceEndpoints();
 
 app.Run();
 

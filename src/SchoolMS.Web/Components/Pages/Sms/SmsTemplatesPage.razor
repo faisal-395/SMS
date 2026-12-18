@@ -1,0 +1,80 @@
+@page "/sms/templates"
+@attribute [Authorize(Policy = Permissions.Sms.Send)]
+@inject SmsService Sms
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="SMS templates" Subtitle="Reusable messages. Placeholders like {StudentName} are filled in for each student." Icon="@Icons.Material.Outlined.TextSnippet">
+    @if (_canManage)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">New template</MudButton>
+    }
+</PageHeader>
+
+<MudGrid Spacing="3">
+    @foreach (var t in _templates)
+    {
+        var tpl = t;
+        var (units, parts, unicode) = SmsText.Measure(tpl.Body);
+        <MudItem xs="12" md="6" lg="4">
+            <MudCard Elevation="1" Style="@($"height:100%; display:flex; flex-direction:column;{(tpl.IsActive ? "" : " opacity:.6")}")">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.subtitle1"><b>@tpl.Name</b></MudText>
+                        <div class="d-flex gap-1 mt-1">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(tpl.Purpose == SmsPurpose.AbsentAlert ? Color.Error : tpl.Purpose == SmsPurpose.FeeReminder ? Color.Warning : Color.Primary)">@SmsUi.Purpose(tpl.Purpose)</MudChip>
+                            @if (!tpl.IsActive) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Inactive</MudChip> }
+                        </div>
+                    </CardHeaderContent>
+                    <CardHeaderActions>
+                        @if (_canManage)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => EditAsync(tpl))" />
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAsync(tpl))" />
+                        }
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent Style="flex:1">
+                    <div class="sms-preview">@tpl.Body</div>
+                    <MudText Typo="Typo.caption" Class="muted mt-2 d-block">~@units characters · @parts SMS@(unicode ? " · Unicode" : "")</MudText>
+                </MudCardContent>
+                <MudCardActions>
+                    @if (tpl.Purpose == SmsPurpose.General)
+                    {
+                        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Send" Href="@($"/sms/compose?template={tpl.Id}")">Use</MudButton>
+                    }
+                    else if (tpl.Purpose == SmsPurpose.FeeReminder)
+                    {
+                        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.WarningAmber" Href="/fees/reports/defaulters">Send from defaulters</MudButton>
+                    }
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    private IReadOnlyList<SmsTemplateRow> _templates = [];
+    private bool _canManage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canManage = User.HasPermission(Permissions.Sms.Manage);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _templates = await Sms.TemplatesAsync();
+
+    private async Task EditAsync(SmsTemplateRow? t)
+    {
+        var model = t is null ? new SmsTemplateModel() : new SmsTemplateModel { Id = t.Id, Name = t.Name, Purpose = t.Purpose, Body = t.Body, IsActive = t.IsActive };
+        if (await Dialogs.OpenAsync<SmsTemplateDialog>(t is null ? "New template" : "Edit template", new() { { x => x.Model, model } }, DialogExtensions.Medium)) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(SmsTemplateRow t)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete template", $"Delete the template '{t.Name}'?", "Delete", danger: true)) return;
+        if (await Ui.RunAsync(() => Sms.DeleteTemplateAsync(t.Id), "Template deleted.")) await LoadAsync();
+    }
+}

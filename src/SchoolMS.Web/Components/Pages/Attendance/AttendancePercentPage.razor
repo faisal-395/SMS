@@ -1,0 +1,127 @@
+@page "/attendance/percent"
+@attribute [Authorize(Policy = Permissions.Attendance.Reports)]
+@inject AttendanceReportService Reports
+@inject AttendanceService Attendance
+@inject UiHelper Ui
+@inject IClock Clock
+@inject NavigationManager Nav
+
+<PageHeader Title="Attendance %" Subtitle="Each student's attendance over a period. Use the filter to find students below a threshold." Icon="@Icons.Material.Outlined.Percent">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center no-print">
+    @if (_ready)
+    {
+        <SectionPicker @bind-ClassId="_classId" @bind-ClassId:after="LoadAsync" @bind-SectionId="_sectionId" @bind-SectionId:after="LoadAsync" Only="_allowed" AllowEmpty />
+    }
+    <DateField Value="_from" ValueChanged="@(d => SetAsync(d, null))" Label="From" Margin="Margin.Dense" Max="_to" Style="max-width:150px" />
+    <DateField Value="_to" ValueChanged="@(d => SetAsync(null, d))" Label="To" Margin="Margin.Dense" Min="_from" Max="@Clock.Today" Style="max-width:150px" />
+    <MudChipSet T="string" SelectedValue="_preset" SelectedValueChanged="PresetAsync" SelectionMode="SelectionMode.SingleSelection" Size="Size.Small" Variant="Variant.Outlined" SelectedColor="Color.Primary">
+        <MudChip T="string" Value="@("month")" Text="This month" />
+        <MudChip T="string" Value="@("last")" Text="Last month" />
+        <MudChip T="string" Value="@("session")" Text="Session" />
+    </MudChipSet>
+    <MudSelect T="decimal?" Value="_below" ValueChanged="BelowChangedAsync" Label="Show" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px">
+        <MudSelectItem T="decimal?" Value="null">All students</MudSelectItem>
+        <MudSelectItem T="decimal?" Value="75m">Below 75%</MudSelectItem>
+        <MudSelectItem T="decimal?" Value="90m">Below 90%</MudSelectItem>
+    </MudSelect>
+</MudPaper>
+
+<MudTable Items="_rows" Dense Hover Elevation="1" Loading="_loading" RowClassFunc="@((_, _) => "clickable-row")" Filter="Matches"
+          OnRowClick="@((TableRowClickEventArgs<PercentRow> e) => Nav.NavigateTo($"/students/{e.Item!.StudentId}"))">
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">@_rows.Count students · @_from.ToString("dd MMM") – @_to.ToString("dd MMM yyyy")</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="_search" Placeholder="Search" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Immediate Margin="Margin.Dense" Class="no-print" Style="max-width:220px" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Class</MudTh><MudTh>Adm. no</MudTh><MudTh>Student</MudTh>
+        <MudTh Style="text-align:center">Present</MudTh><MudTh Style="text-align:center">Absent</MudTh><MudTh Style="text-align:center">Late</MudTh><MudTh Style="text-align:center">Leave</MudTh>
+        <MudTh Style="min-width:180px"><MudTableSortLabel T="PercentRow" SortBy="r => r.Counts.Percent ?? 101" InitialDirection="SortDirection.None">Attendance</MudTableSortLabel></MudTh>
+        <MudTh>Guardian mobile</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>@context.ClassLabel</MudTd>
+        <MudTd>@context.AdmissionNo</MudTd>
+        <MudTd><b>@context.Name</b> <span class="muted">s/o @context.FatherName</span></MudTd>
+        <MudTd Style="text-align:center">@context.Counts.Present</MudTd>
+        <MudTd Style="text-align:center" Class="@(context.Counts.Absent > 0 ? "text-error" : "")">@context.Counts.Absent</MudTd>
+        <MudTd Style="text-align:center">@context.Counts.Late</MudTd>
+        <MudTd Style="text-align:center">@context.Counts.Leave</MudTd>
+        <MudTd>
+            @if (context.Counts.Percent is { } p)
+            {
+                <div class="d-flex align-center gap-2">
+                    <MudProgressLinear Value="@((double)p)" Color="@AttendanceUi.PercentColor(p)" Rounded Size="Size.Medium" Style="width:100px" />
+                    <b>@AttendanceUi.Percent(p)</b>
+                </div>
+            }
+            else { <span class="muted">Not marked</span> }
+        </MudTd>
+        <MudTd>@context.GuardianMobile</MudTd>
+    </RowTemplate>
+    <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Insights" Title="Nothing to show" Text="No students match this selection." /></NoRecordsContent>
+</MudTable>
+
+@code {
+    private Guid? _classId, _sectionId;
+    private HashSet<Guid>? _allowed;
+    private bool _ready, _loading;
+    private DateOnly _from, _to;
+    private decimal? _below;
+    private string? _preset = "month", _search;
+    private IReadOnlyList<PercentRow> _rows = [];
+    [Inject] private SchoolMS.Application.Academics.SessionService Sessions { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _to = Clock.Today;
+        _from = new DateOnly(_to.Year, _to.Month, 1);
+        _allowed = await Attendance.AllowedSectionsAsync(_to);
+        _ready = true;
+        await LoadAsync();
+    }
+
+    private bool Matches(PercentRow r) => string.IsNullOrWhiteSpace(_search)
+        || r.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || r.AdmissionNo.Contains(_search, StringComparison.OrdinalIgnoreCase);
+
+    private async Task SetAsync(DateOnly? from, DateOnly? to)
+    {
+        if (from is { } f) _from = f;
+        if (to is { } t) _to = t;
+        _preset = null;
+        await LoadAsync();
+    }
+
+    private async Task PresetAsync(string? preset)
+    {
+        _preset = preset;
+        var today = Clock.Today;
+        var month = new DateOnly(today.Year, today.Month, 1);
+        switch (preset)
+        {
+            case "month": _from = month; _to = today; break;
+            case "last": _from = month.AddMonths(-1); _to = month.AddDays(-1); break;
+            case "session":
+                var active = (await Sessions.ListAsync()).FirstOrDefault(s => s.IsActive);
+                if (active is not null) { _from = active.StartDate; _to = today < active.EndDate ? today : active.EndDate; }
+                break;
+        }
+        await LoadAsync();
+    }
+
+    private async Task BelowChangedAsync(decimal? v)
+    {
+        _below = v;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _rows = await Ui.RunAsync(() => Reports.PercentagesAsync(new PercentFilter(_from, _to, _classId, _sectionId, _below))) ?? [];
+        _loading = false;
+    }
+}

@@ -1,0 +1,123 @@
+@page "/attendance/register"
+@attribute [Authorize(Policy = Permissions.Attendance.Reports)]
+@inject AttendanceReportService Reports
+@inject AttendanceService Attendance
+@inject UiHelper Ui
+@inject IClock Clock
+
+<PageHeader Title="Attendance register" Subtitle="Monthly register for a section. Late counts as attended; holidays are left out." Icon="@Icons.Material.Outlined.CalendarViewMonth">
+    @if (_register is not null)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PictureAsPdf" Href="@PdfUrl" Target="_blank">Print register</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    @if (_ready)
+    {
+        <SectionPicker @bind-SectionId="_sectionId" @bind-SectionId:after="LoadAsync" Only="_allowed" />
+    }
+    <MudSelect T="DateOnly" Value="_month" ValueChanged="MonthChangedAsync" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+        @foreach (var m in _months) { <MudSelectItem Value="m">@m.ToString("MMMM yyyy")</MudSelectItem> }
+    </MudSelect>
+    <MudSpacer />
+    @if (_register is not null)
+    {
+        <MudText Typo="Typo.body2"><b>@_register.SchoolDays</b> school days · <b>@_register.Rows.Count</b> students · average <b>@AttendanceUi.Percent(Average)</b></MudText>
+    }
+</MudPaper>
+
+@if (_sectionId is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Groups" Title="Choose a class and section" Text="The month's register appears here." />
+}
+else if (_register is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else
+{
+    <MudPaper Elevation="1" Class="register-wrap" Style="max-height:70vh">
+        <table class="register">
+            <thead>
+                <tr>
+                    <th>Roll</th>
+                    <th class="name">Student</th>
+                    @foreach (var d in _register.Days)
+                    {
+                        <th class="@DayCss(d.Kind)" title="@d.Title">@d.Date.Day<span class="dow">@d.Date.DayOfWeek.ToString()[..2]</span></th>
+                    }
+                    <th>P</th><th>A</th><th>L</th><th>Lv</th><th>%</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _register.Rows)
+                {
+                    <tr>
+                        <td>@r.RollNo</td>
+                        <td class="name"><a href="/students/@r.StudentId">@r.Name</a></td>
+                        @for (var i = 0; i < _register.Days.Count; i++)
+                        {
+                            var day = _register.Days[i];
+                            var st = r.Cells[i];
+                            <td class="@DayCss(day.Kind) @(st is { } s ? "c-" + AttendanceUi.Code(s).ToLowerInvariant() : "")">
+                                @(day.Kind == DayKind.Holiday ? "H" : st is { } s2 ? AttendanceUi.Code(s2) : "")
+                            </td>
+                        }
+                        <td>@r.Counts.Present</td>
+                        <td class="@(r.Counts.Absent > 0 ? "c-a" : "")">@r.Counts.Absent</td>
+                        <td>@r.Counts.Late</td>
+                        <td>@r.Counts.Leave</td>
+                        <td><MudText Typo="Typo.body2" Color="@AttendanceUi.PercentColor(r.Counts.Percent)"><b>@AttendanceUi.Percent(r.Counts.Percent)</b></MudText></td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th></th><th class="name">Present</th>
+                    @foreach (var d in _register.Days) { <th class="@DayCss(d.Kind)">@(d.Marked > 0 ? d.Present.ToString() : "")</th> }
+                    <th colspan="5"></th>
+                </tr>
+            </tfoot>
+        </table>
+    </MudPaper>
+    <MudText Typo="Typo.caption" Class="muted mt-2 d-block">P present · A absent · L late · Lv leave · H holiday · shaded columns are weekly days off.</MudText>
+}
+
+@code {
+    private Guid? _sectionId;
+    private HashSet<Guid>? _allowed;
+    private bool _ready;
+    private DateOnly _month;
+    private List<DateOnly> _months = [];
+    private AttendanceRegister? _register;
+
+    private string PdfUrl => $"/attendance/register.pdf?sectionId={_sectionId}&month={_month:yyyy-MM}";
+    private decimal? Average => _register!.Rows.Where(r => r.Counts.Percent is not null).Select(r => r.Counts.Percent!.Value).DefaultIfEmpty().Average() is var a && _register.Rows.Any(r => r.Counts.Percent is not null) ? Math.Round(a, 1) : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Clock.Today;
+        _month = new DateOnly(today.Year, today.Month, 1);
+        _months = Enumerable.Range(0, 12).Select(i => _month.AddMonths(-i)).ToList();
+        _allowed = await Attendance.AllowedSectionsAsync(today);
+        if (_allowed is { Count: 1 }) _sectionId = _allowed.First();
+        _ready = true;
+        await LoadAsync();
+    }
+
+    private async Task MonthChangedAsync(DateOnly m)
+    {
+        _month = m;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _register = null;
+        if (_sectionId is not { } sid) return;
+        _register = await Ui.RunAsync(() => Reports.RegisterAsync(sid, _month));
+    }
+
+    private static string DayCss(DayKind k) => k switch { DayKind.Holiday => "hol", DayKind.WeeklyOff => "off", _ => "" };
+}

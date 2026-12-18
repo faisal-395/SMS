@@ -104,17 +104,17 @@ Entities: `FeeHead`, `FeeStructure`, `Concession`, `FeeVoucher`, `FeeVoucherLine
 
 Entities: `StudentAttendance`, `SmsTemplate`, `SmsOutbox`.
 
-- [ ] **Daily attendance grid:** a teacher picks a section and date; everyone defaults to Present; tap to mark Absent / Late / Leave; save. One record per student per date. Teachers only see their own sections.
-- [ ] Edits allowed for N days back (configurable); after that, Admin only.
-- [ ] Holiday calendar (school holidays are excluded from attendance %).
-- [ ] Reports: monthly attendance register per section (printable), student attendance %, daily absentee list.
-- [ ] **SMS:** `ISmsGateway` interface with implementations:
+- [x] **Daily attendance grid:** a teacher picks a section and date; everyone defaults to Present; tap to mark Absent / Late / Leave; save. One record per student per date. Teachers only see their own sections.
+- [x] Edits allowed for N days back (configurable); after that, Admin only.
+- [x] Holiday calendar (school holidays are excluded from attendance %).
+- [x] Reports: monthly attendance register per section (printable), student attendance %, daily absentee list.
+- [x] **SMS:** `ISmsGateway` interface with implementations:
   - `NullSmsGateway` (default; logs only)
   - `HttpSmsGateway` (configurable URL template for a Pakistani SMS API provider)
   - A GSM modem/AT-command gateway can be added later.
-- [ ] SMS templates with placeholders (`{StudentName}`, `{Class}`, `{Date}`, `{Amount}`, `{DueDate}`).
-- [ ] **Outbox pattern:** messages go into `SmsOutbox`, and a background service sends them with retries when online. A UI shows pending, sent and failed messages.
-- [ ] Triggers: absent alert (after attendance is saved), fee reminder (bulk, from the defaulters list), custom bulk message to a class or the whole school.
+- [x] SMS templates with placeholders (`{StudentName}`, `{Class}`, `{Date}`, `{Amount}`, `{DueDate}`).
+- [x] **Outbox pattern:** messages go into `SmsOutbox`, and a background service sends them with retries when online. A UI shows pending, sent and failed messages.
+- [x] Triggers: absent alert (after attendance is saved), fee reminder (bulk, from the defaulters list), custom bulk message to a class or the whole school.
 
 **Done when:** attendance can be marked and reported, and SMS messages queue offline and send when a gateway is configured.
 

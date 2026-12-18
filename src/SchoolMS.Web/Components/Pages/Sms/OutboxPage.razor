@@ -1,0 +1,162 @@
+@page "/sms"
+@attribute [Authorize(Policy = Permissions.Sms.Send)]
+@implements IDisposable
+@inject SmsService Sms
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject IClock Clock
+@inject ICurrentUser User
+
+<PageHeader Title="SMS outbox" Subtitle="Every SMS waits here until the provider accepts it. Nothing is lost while the school is offline." Icon="@Icons.Material.Outlined.Outbox">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Refresh" OnClick="RefreshAsync">Refresh</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Sms" Href="/sms/compose">Send SMS</MudButton>
+</PageHeader>
+
+@if (_stats is not null && !_stats.GatewayConfigured)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3" Icon="@Icons.Material.Outlined.SettingsInputAntenna">
+        No SMS provider is configured, so messages stay in the queue.
+        @if (User.HasPermission(Permissions.Sms.Manage)) { <MudLink Href="/sms/settings" Class="ml-1"><b>Set up a provider</b></MudLink> }
+    </MudAlert>
+}
+
+@if (_stats is not null)
+{
+    <MudGrid Spacing="2" Class="mb-3">
+        <MudItem xs="6" md="3"><StatCard Label="Waiting to send" Value="@_stats.Pending.ToString()" Icon="@Icons.Material.Outlined.Schedule" Color="Color.Info" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Sent today" Value="@_stats.SentToday.ToString()" Icon="@Icons.Material.Outlined.DoneAll" Color="Color.Success" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Failed" Value="@_stats.Failed.ToString()" Icon="@Icons.Material.Outlined.ErrorOutline" Color="Color.Error" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Last sent" Value="@(_stats.LastSentAt is { } at ? Clock.ToLocal(at).ToString("hh:mm tt") : "—")" Hint="@(_stats.LastSentAt is { } d ? Clock.ToLocal(d).ToString("dd MMM yyyy") : null)" Icon="@Icons.Material.Outlined.History" Color="Color.Primary" /></MudItem>
+    </MudGrid>
+    @if (_stats.Pending > 0 && _stats.LastError is { } err)
+    {
+        <MudAlert Severity="Severity.Info" Dense Variant="Variant.Text" Class="mb-2">Last problem: @err</MudAlert>
+    }
+}
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    <MudChipSet T="SmsStatus?" SelectedValue="_status" SelectedValueChanged="StatusChanged" SelectionMode="SelectionMode.ToggleSelection" Variant="Variant.Outlined" SelectedColor="Color.Primary" Size="Size.Small">
+        @foreach (var s in Enum.GetValues<SmsStatus>()) { <MudChip T="SmsStatus?" Value="s" Icon="@SmsUi.StatusIcon(s)" Text="@s.ToString()" /> }
+    </MudChipSet>
+    <MudSelect T="SmsPurpose?" Value="_purpose" ValueChanged="PurposeChanged" Label="Type" Clearable Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+        @foreach (var p in Enum.GetValues<SmsPurpose>()) { <MudSelectItem T="SmsPurpose?" Value="p">@SmsUi.Purpose(p)</MudSelectItem> }
+    </MudSelect>
+    <MudTextField T="string" Value="_search" ValueChanged="SearchChanged" Placeholder="Mobile, student or text" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate DebounceInterval="400" Clearable Style="max-width:260px" />
+    <MudSpacer />
+    @if (_selected.Count > 0)
+    {
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Replay" OnClick="RetrySelectedAsync">Retry (@_selected.Count)</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Block" OnClick="CancelSelectedAsync">Cancel (@_selected.Count)</MudButton>
+    }
+    else if (_stats?.Failed > 0)
+    {
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Replay" OnClick="RetryAllFailedAsync">Retry all failed</MudButton>
+    }
+</MudPaper>
+
+<MudDataGrid @ref="_grid" T="OutboxRow" ServerData="LoadAsync" Dense Hover Elevation="1" RowsPerPage="50" MultiSelection
+             SelectedItems="_selected" SelectedItemsChanged="@(s => _selected = s)" ReadOnly>
+    <Columns>
+        <SelectColumn T="OutboxRow" />
+        <TemplateColumn T="OutboxRow" Title="Status">
+            <CellTemplate>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Icon="@SmsUi.StatusIcon(context.Item.Status)" Color="@SmsUi.StatusColor(context.Item.Status)"
+                         title="@context.Item.LastError">@context.Item.Status</MudChip>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="OutboxRow" Title="To">
+            <CellTemplate>
+                <div style="white-space:nowrap"><b>@context.Item.To</b></div>
+                <div class="muted" style="font-size:.8rem">@context.Item.StudentName</div>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="OutboxRow" Title="Message">
+            <CellTemplate>
+                <div style="max-width:520px">@context.Item.Body</div>
+                @if (context.Item.LastError is { } e && context.Item.Status != SmsStatus.Sent)
+                {
+                    <div class="text-error" style="font-size:.75rem">@e</div>
+                }
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="OutboxRow" Title="Type"><CellTemplate>@SmsUi.Purpose(context.Item.Purpose)</CellTemplate></TemplateColumn>
+        <TemplateColumn T="OutboxRow" Title="Queued">
+            <CellTemplate>
+                <div style="white-space:nowrap">@Clock.ToLocal(context.Item.CreatedAt).ToString("dd MMM, hh:mm tt")</div>
+                <div class="muted" style="font-size:.75rem">@context.Item.CreatedBy</div>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="OutboxRow" Title="Sent">
+            <CellTemplate>
+                @if (context.Item.SentAt is { } s) { <span style="white-space:nowrap">@Clock.ToLocal(s).ToString("dd MMM, hh:mm tt")</span> }
+                else if (context.Item.Status == SmsStatus.Pending && context.Item.NextAttemptAt > Clock.UtcNow) { <span class="muted" style="white-space:nowrap">Next try @Clock.ToLocal(context.Item.NextAttemptAt).ToString("hh:mm tt")</span> }
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.MarkChatRead" Title="No messages" Text="Absence alerts, fee reminders and bulk messages will show up here." /></NoRecordsContent>
+    <PagerContent><MudDataGridPager T="OutboxRow" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<OutboxRow> _grid = default!;
+    private HashSet<OutboxRow> _selected = [];
+    private SmsStatus? _status;
+    private SmsPurpose? _purpose;
+    private string? _search;
+    private OutboxStats? _stats;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _stats = await Sms.StatsAsync();
+        // Pick up messages sent by the background service without a manual refresh.
+        _timer = new Timer(_ => InvokeAsync(async () =>
+        {
+            try { _stats = await Sms.StatsAsync(); StateHasChanged(); }
+            catch (ObjectDisposedException) { }
+        }), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+    }
+
+    private async Task<GridData<OutboxRow>> LoadAsync(GridState<OutboxRow> state, CancellationToken ct)
+    {
+        var result = await Sms.OutboxAsync(new OutboxFilter(_status, _purpose, _search), new PageRequest(state.Page, state.PageSize), ct);
+        return new GridData<OutboxRow> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private async Task RefreshAsync()
+    {
+        _selected = [];
+        _stats = await Sms.StatsAsync();
+        await _grid.ReloadServerData();
+    }
+
+    private async Task StatusChanged(SmsStatus? s) { _status = s; await RefreshAsync(); }
+    private async Task PurposeChanged(SmsPurpose? p) { _purpose = p; await RefreshAsync(); }
+    private async Task SearchChanged(string? s) { _search = s; await RefreshAsync(); }
+
+    private async Task RetrySelectedAsync()
+    {
+        var n = await Ui.RunAsync(() => Sms.RetryAsync(_selected.Select(s => s.Id).ToList()));
+        Ui.Info($"{n} message(s) queued again.");
+        await RefreshAsync();
+    }
+
+    private async Task RetryAllFailedAsync()
+    {
+        var ids = (await Sms.OutboxAsync(new OutboxFilter(SmsStatus.Failed), new PageRequest(0, 500))).Items.Select(i => i.Id).ToList();
+        var n = await Ui.RunAsync(() => Sms.RetryAsync(ids));
+        Ui.Info($"{n} message(s) queued again.");
+        await RefreshAsync();
+    }
+
+    private async Task CancelSelectedAsync()
+    {
+        if (!await Dialogs.ConfirmAsync("Cancel messages", $"Cancel {_selected.Count} message(s)? Sent messages are not affected.", "Cancel messages", danger: true)) return;
+        var n = await Ui.RunAsync(() => Sms.CancelAsync(_selected.Select(s => s.Id).ToList()));
+        Ui.Info($"{n} message(s) cancelled.");
+        await RefreshAsync();
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

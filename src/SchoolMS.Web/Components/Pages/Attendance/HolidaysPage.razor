@@ -1,0 +1,106 @@
+@page "/attendance/holidays"
+@attribute [Authorize(Policy = Permissions.Attendance.Mark)]
+@inject AttendanceSetupService Setup
+@inject SessionService Sessions
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+
+<PageHeader Title="Holidays & settings" Subtitle="School holidays are excluded from attendance %. Weekly days off are shaded in the register." Icon="@Icons.Material.Outlined.BeachAccess">
+    @if (_canEdit)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">Add holiday</MudButton>
+    }
+</PageHeader>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="8">
+        <MudTable Items="_holidays" Dense Hover Elevation="1" Loading="_loading">
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">@(_session?.Name ?? "") holidays</MudText>
+                <MudSpacer />
+                <MudText Typo="Typo.body2" Class="muted">@_holidays.Sum(h => h.Days) day(s)</MudText>
+            </ToolBarContent>
+            <HeaderContent><MudTh>Holiday</MudTh><MudTh>From</MudTh><MudTh>To</MudTh><MudTh>Days</MudTh><MudTh></MudTh></HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <b>@context.Title</b>
+                    @if (context.FromDate <= Clock.Today && context.ToDate >= Clock.Today) { <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">Today</MudChip> }
+                    else if (context.FromDate > Clock.Today && context.FromDate.DayNumber - Clock.Today.DayNumber <= 14) { <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">Upcoming</MudChip> }
+                </MudTd>
+                <MudTd Style="white-space:nowrap">@context.FromDate.ToString("ddd, dd MMM yyyy")</MudTd>
+                <MudTd Style="white-space:nowrap">@context.ToDate.ToString("ddd, dd MMM yyyy")</MudTd>
+                <MudTd>@context.Days</MudTd>
+                <MudTd Style="text-align:right; white-space:nowrap">
+                    @if (_canEdit)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => EditAsync(context))" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteAsync(context))" />
+                    }
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.EventBusy" Title="No holidays yet" Text="Add Eid, national days and vacations so they are left out of attendance %." /></NoRecordsContent>
+        </MudTable>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6" Class="mb-3">Attendance settings</MudText>
+            <MudNumericField T="int" @bind-Value="_settings.EditDaysBack" Label="Teachers can edit up to (days back)" Min="0" Max="60" Variant="Variant.Outlined" Disabled="!_canEdit"
+                             HelperText="Older attendance can only be changed by an administrator." Class="mb-4" />
+            <MudText Typo="Typo.subtitle2" Class="mb-1">Weekly days off</MudText>
+            <MudChipSet T="DayOfWeek" SelectedValues="_settings.WeeklyOff" SelectedValuesChanged="@(v => _settings.WeeklyOff = v.ToHashSet())"
+                        SelectionMode="SelectionMode.MultiSelection" CheckMark Size="Size.Small" Variant="Variant.Outlined" SelectedColor="Color.Primary" ReadOnly="!_canEdit">
+                @foreach (var d in Week) { <MudChip T="DayOfWeek" Value="d" Text="@d.ToString()[..3]" /> }
+            </MudChipSet>
+            <MudSwitch T="bool" @bind-Value="_settings.AbsentSms" Color="Color.Primary" Disabled="!_canEdit" Class="mt-3"
+                       Label="Send an SMS to guardians when a student is marked absent today" />
+            @if (_canEdit)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth Class="mt-4" OnClick="SaveSettingsAsync">Save settings</MudButton>
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private static readonly DayOfWeek[] Week = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+    private IReadOnlyList<HolidayRow> _holidays = [];
+    private AttendanceSettingsModel _settings = new();
+    private SessionRow? _session;
+    private bool _loading, _canEdit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.Attendance.Holidays);
+        var sessions = await Sessions.ListAsync();
+        _session = sessions.FirstOrDefault(s => s.StartDate <= Clock.Today && s.EndDate >= Clock.Today) ?? sessions.FirstOrDefault(s => s.IsActive);
+        _settings = await Setup.GetSettingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var from = _session?.StartDate ?? Clock.Today.AddMonths(-6);
+        var to = _session?.EndDate ?? Clock.Today.AddMonths(6);
+        _holidays = await Setup.HolidaysAsync(from, to);
+        _loading = false;
+    }
+
+    private async Task EditAsync(HolidayRow? h)
+    {
+        var model = h is null ? new HolidayModel { FromDate = Clock.Today, ToDate = Clock.Today }
+            : new HolidayModel { Id = h.Id, Title = h.Title, FromDate = h.FromDate, ToDate = h.ToDate };
+        if (await Dialogs.OpenAsync<HolidayDialog>(h is null ? "Add holiday" : "Edit holiday", new() { { x => x.Model, model } })) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(HolidayRow h)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete holiday", $"Delete '{h.Title}'? Attendance on these dates will count again.", "Delete", danger: true)) return;
+        if (await Ui.RunAsync(() => Setup.DeleteHolidayAsync(h.Id), "Holiday deleted.")) await LoadAsync();
+    }
+
+    private Task SaveSettingsAsync() => Ui.RunAsync(() => Setup.SaveSettingsAsync(_settings), "Attendance settings saved.");
+}

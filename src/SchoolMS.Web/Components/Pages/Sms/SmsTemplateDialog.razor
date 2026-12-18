@@ -1,0 +1,34 @@
+@inject SmsService Sms
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<SmsTemplateModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="Validator.ForMud()">
+            <MudTextField @bind-Value="Model.Name" For="() => Model.Name" Label="Template name" Variant="Variant.Outlined" AutoFocus Class="mb-3" />
+            <MudSelect T="SmsPurpose" @bind-Value="Model.Purpose" Label="Used for" Variant="Variant.Outlined" Class="mb-3"
+                       HelperText="The first active 'Absent alert' template is used automatically when attendance is saved.">
+                @foreach (var p in Enum.GetValues<SmsPurpose>()) { <MudSelectItem Value="p">@SmsUi.Purpose(p)</MudSelectItem> }
+            </MudSelect>
+            <SmsBodyEditor @bind-Value="Model.Body" />
+            <MudSwitch T="bool" @bind-Value="Model.IsActive" Color="Color.Success" Label="Active" Class="mt-2" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public SmsTemplateModel Model { get; set; } = default!;
+    private MudForm _form = default!;
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (await Ui.RunAsync(() => Sms.SaveTemplateAsync(Model), "Template saved.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+}

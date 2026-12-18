@@ -1,0 +1,46 @@
+@inject AttendanceSetupService Setup
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<HolidayModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="Validator.ForMud()">
+            <MudTextField @bind-Value="Model.Title" For="() => Model.Title" Label="Holiday" Placeholder="e.g. Eid ul Fitr, Winter vacation" Variant="Variant.Outlined" AutoFocus Class="mb-3" />
+            <div class="d-flex gap-3">
+                <DateField @bind-Value="Model.FromDate" @bind-Value:after="@(() => { if (Model.ToDate is null || Model.ToDate < Model.FromDate) Model.ToDate = Model.FromDate; })" Label="From" Required />
+                <DateField @bind-Value="Model.ToDate" Label="To" Required Min="Model.FromDate" />
+            </div>
+            @if (Model.FromDate is { } f && Model.ToDate is { } t && t >= f)
+            {
+                <MudText Typo="Typo.body2" Class="muted mt-2">@(t.DayNumber - f.DayNumber + 1) day(s)</MudText>
+            }
+        </MudForm>
+        <div class="d-flex flex-wrap gap-1 mt-3">
+            <MudText Typo="Typo.caption" Class="muted mr-1">Quick fill:</MudText>
+            @foreach (var name in Suggestions)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Model.Title = name)">@name</MudChip>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public HolidayModel Model { get; set; } = default!;
+    private MudForm _form = default!;
+
+    private static readonly string[] Suggestions =
+        ["Kashmir Day", "Pakistan Day", "Labour Day", "Eid ul Fitr", "Eid ul Adha", "Ashura", "Independence Day", "Eid Milad un Nabi", "Iqbal Day", "Quaid-e-Azam Day", "Summer vacation", "Winter vacation"];
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (await Ui.RunAsync(() => Setup.SaveHolidayAsync(Model), "Holiday saved.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+}

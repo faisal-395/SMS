@@ -1,0 +1,85 @@
+@using SchoolMS.Application.Fees
+@inject SmsService Sms
+@inject UiHelper Ui
+@inject IClock Clock
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">Reminder for <b>@Students.Count</b> student(s) owing <b>@Money.Format(Students.Sum(s => s.Outstanding))</b>.</MudText>
+        <div class="d-flex gap-3 flex-wrap mb-3">
+            <MudSelect T="Guid?" Value="_templateId" ValueChanged="TemplateChanged" Label="Template" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:220px">
+                @foreach (var t in _templates) { <MudSelectItem T="Guid?" Value="@t.Id">@t.Name</MudSelectItem> }
+            </MudSelect>
+            <DateField Value="_payBy" ValueChanged="@(d => { _payBy = d ?? _payBy; _preview = null; })" Label="Pay by ({DueDate})" Margin="Margin.Dense" Min="@Clock.Today" Style="max-width:180px" />
+        </div>
+        <SmsBodyEditor Value="@_body" ValueChanged="@(v => { _body = v; _preview = null; })"
+                       Placeholders="@(["StudentName", "FatherName", "Class", "Amount", "Months", "DueDate", "SchoolName", "SchoolPhone"])" />
+        @if (_preview is not null)
+        {
+            <div class="d-flex flex-wrap gap-2 mt-3 mb-2">
+                <MudChip T="string" Color="Color.Primary" Variant="Variant.Text">@_preview.Recipients.Count recipient(s)</MudChip>
+                <MudChip T="string" Color="Color.Info" Variant="Variant.Text">@_preview.Parts SMS</MudChip>
+                @if (_preview.SkippedNoMobile > 0) { <MudChip T="string" Color="Color.Warning" Variant="Variant.Text">@_preview.SkippedNoMobile without a valid mobile</MudChip> }
+            </div>
+            @foreach (var r in _preview.Recipients.Take(2))
+            {
+                <MudText Typo="Typo.caption" Class="muted">To @r.Mobile · @r.StudentName</MudText>
+                <div class="sms-preview mb-2">@r.Text</div>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="PreviewAsync" Disabled="_busy">Preview</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Send" OnClick="QueueAsync" Disabled="@(_busy || _preview is null || _preview.Recipients.Count == 0)">
+            Queue @(_preview?.Recipients.Count ?? 0) reminder(s)
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<DefaulterRow> Students { get; set; } = [];
+    private IReadOnlyList<SmsTemplateRow> _templates = [];
+    private Guid? _templateId;
+    private string _body = "";
+    private DateOnly _payBy;
+    private SmsPreview? _preview;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _payBy = Clock.Today.AddDays(5);
+        _templates = (await Sms.TemplatesAsync(SmsPurpose.FeeReminder)).Where(t => t.IsActive).ToList();
+        if (_templates.Count > 0) await TemplateChanged(_templates[0].Id);
+        await PreviewAsync();
+    }
+
+    private Task TemplateChanged(Guid? id)
+    {
+        _templateId = id;
+        if (_templates.FirstOrDefault(t => t.Id == id) is { } t) _body = t.Body;
+        _preview = null;
+        return Task.CompletedTask;
+    }
+
+    private FeeReminderRequest Request => new(Students.Select(s => s.StudentId).ToList(), _body, _payBy);
+
+    private async Task PreviewAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_body)) return;
+        _busy = true;
+        _preview = await Ui.RunAsync(() => Sms.PreviewFeeRemindersAsync(Request));
+        _busy = false;
+    }
+
+    private async Task QueueAsync()
+    {
+        _busy = true;
+        var result = await Ui.RunAsync(() => Sms.QueueFeeRemindersAsync(Request));
+        _busy = false;
+        if (result is null) return;
+        Ui.Success($"{result.Queued} fee reminder(s) queued.");
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

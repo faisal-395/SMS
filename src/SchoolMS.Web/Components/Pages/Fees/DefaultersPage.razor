@@ -2,9 +2,17 @@
 @attribute [Authorize(Policy = Permissions.Fees.Reports)]
 @inject FeeReportService Reports
 @inject NavigationManager Nav
+@inject IDialogService Dialogs
+@inject ICurrentUser User
 
 <PageTitle>Defaulters · SchoolMS</PageTitle>
 <PageHeader Title="Fee defaulters" Subtitle="Students with vouchers past their due date." Icon="@Icons.Material.Outlined.WarningAmber">
+    @if (User.HasPermission(Permissions.Sms.Send))
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Sms" OnClick="RemindAsync" Disabled="@(_rows.Count == 0)">
+            @(_selected.Count > 0 ? $"SMS reminder ({_selected.Count})" : "SMS reminder to all")
+        </MudButton>
+    }
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download" Href="@ExcelUrl" Target="_blank">Excel</MudButton>
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true">Print</MudButton>
 </PageHeader>
@@ -21,7 +29,8 @@
     <MudText><b>@_rows.Count</b> students · <b class="text-error">@Money.Format(_rows.Sum(r => r.Outstanding))</b> outstanding</MudText>
 </MudPaper>
 
-<MudTable Items="_rows" Dense Hover Elevation="1" Loading="_loading" RowClassFunc="@((_, _) => "clickable-row")"
+<MudTable Items="_rows" Dense Hover Elevation="1" Loading="_loading" MultiSelection="@User.HasPermission(Permissions.Sms.Send)" SelectOnRowClick="false"
+          @bind-SelectedItems="_selected" RowClassFunc="@((_, _) => "clickable-row")"
           OnRowClick="@((TableRowClickEventArgs<DefaulterRow> e) => Nav.NavigateTo($"/fees/collect?student={e.Item!.StudentId}"))">
     <HeaderContent>
         <MudTh>Adm. no</MudTh><MudTh>Student</MudTh><MudTh>Class</MudTh><MudTh>Guardian mobile</MudTh><MudTh>Overdue</MudTh><MudTh>Oldest due</MudTh><MudTh Style="text-align:right">Outstanding</MudTh>
@@ -43,6 +52,7 @@
     private int _minMonths = 1;
     private IReadOnlyList<DefaulterRow> _rows = [];
     private bool _loading;
+    private HashSet<DefaulterRow> _selected = [];
 
     private string ExcelUrl => $"/fees/reports/defaulters.xlsx?classId={_classId}&sectionId={_sectionId}&minMonths={_minMonths}";
 
@@ -52,6 +62,14 @@
     {
         _loading = true;
         _rows = await Reports.DefaultersAsync(new DefaulterFilter(_classId, _sectionId, _minMonths));
+        _selected = [];
         _loading = false;
+    }
+
+    private async Task RemindAsync()
+    {
+        var students = _selected.Count > 0 ? _selected.ToList() : _rows.ToList();
+        await Dialogs.OpenAsync<SchoolMS.Web.Components.Pages.Sms.FeeReminderDialog>("Fee reminder SMS",
+            new() { { x => x.Students, students } }, DialogExtensions.Medium);
     }
 }

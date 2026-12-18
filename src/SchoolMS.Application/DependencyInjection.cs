@@ -34,6 +34,11 @@ public static class DependencyInjection
         services.AddScoped<Fees.FeeReportService>();
         services.AddScoped<Fees.FeePrintService>();
         services.AddScoped<Students.IStudentBalanceProvider, Fees.FeeBalanceProvider>();
+        services.AddScoped<Attendance.AttendanceService>();
+        services.AddScoped<Attendance.AttendanceSetupService>();
+        services.AddScoped<Attendance.AttendanceReportService>();
+        services.AddScoped<Messaging.SmsService>();
+        services.AddScoped<Messaging.SmsDispatcher>();
         services.TryAddScoped<Students.IPromotionResultProvider, Students.NoResultProvider>();
         return services;
     }

@@ -1,0 +1,48 @@
+@* Message text box with placeholder chips and a live SMS-length counter. *@
+<MudTextField T="string" Value="Value" ValueChanged="OnChanged" Label="@Label" Variant="Variant.Outlined" Lines="@Lines" Sizing="InputSizing.Auto" MaxLength="1000"
+              Immediate DebounceInterval="150" Placeholder="Type the message…" HelperText="@Helper" Error="@(_unknown.Count > 0)"
+              ErrorText="@($"Unknown: {string.Join(", ", _unknown.Select(p => "{" + p + "}"))}")" />
+<div class="d-flex flex-wrap gap-1 mt-1 align-center">
+    <MudText Typo="Typo.caption" Class="muted mr-1">Insert:</MudText>
+    @foreach (var p in Placeholders ?? SmsText.Placeholders)
+    {
+        var ph = p;
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => InsertAsync(ph))">{@ph}</MudChip>
+    }
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "Message";
+    [Parameter] public int Lines { get; set; } = 4;
+    /// <summary>Limit the chips to the placeholders that make sense here.</summary>
+    [Parameter] public IReadOnlyList<string>? Placeholders { get; set; }
+
+    private IReadOnlyList<string> _unknown = [];
+
+    private string Helper
+    {
+        get
+        {
+            var (units, parts, unicode) = SmsText.Measure(Value ?? "");
+            return parts == 0 ? "Placeholders are filled in per student." :
+                $"{units} {(unicode ? "Unicode characters" : "characters")} · {parts} SMS per message{(unicode ? " (Urdu/Unicode: 70 per SMS)" : "")} · placeholders change the final length";
+        }
+    }
+
+    protected override void OnParametersSet() => _unknown = SmsText.UnknownPlaceholders(Value ?? "");
+
+    private async Task OnChanged(string? v)
+    {
+        Value = v ?? "";
+        _unknown = SmsText.UnknownPlaceholders(Value);
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private Task InsertAsync(string placeholder)
+    {
+        var text = Value ?? "";
+        return OnChanged(text.Length == 0 || text.EndsWith(' ') ? text + "{" + placeholder + "}" : text + " {" + placeholder + "}");
+    }
+}

@@ -1,6 +1,110 @@
-@* Filled in by a later phase. *@
-<MudText Class="muted">Attendance will appear here.</MudText>
+@using SchoolMS.Application.Attendance
+@using SchoolMS.Domain.Attendance
+@using SchoolMS.Web.Components.Pages.Attendance
+@inject AttendanceReportService Reports
+@inject ICurrentUser User
+@inject IClock Clock
+@inject UiHelper Ui
+
+@if (!User.HasPermission(Permissions.Attendance.Reports))
+{
+    <MudText Class="muted">You do not have access to attendance.</MudText>
+}
+else if (_summary is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else
+{
+    <MudGrid Spacing="2" Class="mb-3">
+        <MudItem xs="6" md="3"><StatCard Label="@($"Attendance ({_summary.SessionName})")" Value="@AttendanceUi.Percent(_summary.Counts.Percent)" Icon="@Icons.Material.Outlined.Percent" Color="@AttendanceUi.PercentColor(_summary.Counts.Percent)" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Present (incl. late)" Value="@($"{_summary.Counts.Present + _summary.Counts.Late} / {_summary.Counts.Total}")" Icon="@Icons.Material.Outlined.HowToReg" Color="Color.Success" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Absent" Value="@_summary.Counts.Absent.ToString()" Icon="@Icons.Material.Outlined.PersonOff" Color="Color.Error" /></MudItem>
+        <MudItem xs="6" md="3"><StatCard Label="Late / leave" Value="@($"{_summary.Counts.Late} / {_summary.Counts.Leave}")" Icon="@Icons.Material.Outlined.Schedule" Color="Color.Warning" /></MudItem>
+    </MudGrid>
+
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="5">
+            <div class="d-flex align-center mb-2">
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" OnClick="@(() => MonthAsync(-1))" />
+                <MudText Typo="Typo.subtitle1" Class="flex-grow-1 text-center"><b>@_month.ToString("MMMM yyyy")</b></MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" OnClick="@(() => MonthAsync(1))" Disabled="@(_month.AddMonths(1) > Clock.Today)" />
+            </div>
+            <div class="cal">
+                @foreach (var d in new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }) { <div class="dow">@d</div> }
+                @for (var i = 0; i < Offset; i++) { <div></div> }
+                @foreach (var day in _days)
+                {
+                    var css = day.Kind == DayKind.Holiday ? "hol" : day.Status is { } s ? AttendanceUi.Css(s) : day.Kind == DayKind.WeeklyOff ? "off" : "";
+                    var tip = day.Kind == DayKind.Holiday ? day.Title : day.Status is { } st ? st + (day.Remarks is null ? "" : ": " + day.Remarks) : null;
+                    <div class="day @css" title="@tip">@day.Date.Day</div>
+                }
+            </div>
+            <div class="d-flex flex-wrap gap-3 mt-2" style="font-size:.75rem">
+                <span style="color:var(--mud-palette-success)">■ Present</span>
+                <span class="text-error">■ Absent</span>
+                <span style="color:var(--mud-palette-warning)">■ Late</span>
+                <span style="color:var(--mud-palette-info)">■ Leave</span>
+                <span class="muted">■ Holiday / off</span>
+            </div>
+        </MudItem>
+        <MudItem xs="12" md="7">
+            <MudSimpleTable Dense Hover Elevation="0" Outlined>
+                <thead><tr><th>Month</th><th>Present</th><th>Absent</th><th>Late</th><th>Leave</th><th>%</th></tr></thead>
+                <tbody>
+                    @foreach (var m in _summary.Months)
+                    {
+                        <tr class="clickable-row" @onclick="@(() => GoToAsync(m.Month))">
+                            <td>@m.Month.ToString("MMM yyyy")</td><td>@m.Counts.Present</td><td>@m.Counts.Absent</td><td>@m.Counts.Late</td><td>@m.Counts.Leave</td>
+                            <td><MudText Typo="Typo.body2" Color="@AttendanceUi.PercentColor(m.Counts.Percent)"><b>@AttendanceUi.Percent(m.Counts.Percent)</b></MudText></td>
+                        </tr>
+                    }
+                    @if (_summary.Months.Count == 0) { <tr><td colspan="6" class="muted">No attendance recorded this session.</td></tr> }
+                </tbody>
+            </MudSimpleTable>
+            @if (_summary.RecentAbsences.Count > 0)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Recent absences, late arrivals and leave</MudText>
+                <div class="d-flex flex-wrap gap-1">
+                    @foreach (var a in _summary.RecentAbsences)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@AttendanceUi.Color(a.Status!.Value)" title="@a.Remarks">
+                            @a.Date.ToString("dd MMM") · @a.Status
+                        </MudChip>
+                    }
+                </div>
+            }
+        </MudItem>
+    </MudGrid>
+}
 
 @code {
     [Parameter] public Guid StudentId { get; set; }
+    private StudentAttendanceSummary? _summary;
+    private IReadOnlyList<StudentDayAttendance> _days = [];
+    private DateOnly _month;
+
+    private int Offset => _days.Count == 0 ? 0 : ((int)_days[0].Date.DayOfWeek + 6) % 7;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!User.HasPermission(Permissions.Attendance.Reports)) return;
+        _month = new DateOnly(Clock.Today.Year, Clock.Today.Month, 1);
+        _summary = await Ui.RunAsync(() => Reports.StudentSummaryAsync(StudentId));
+        await LoadMonthAsync();
+    }
+
+    private async Task LoadMonthAsync() => _days = await Ui.RunAsync(() => Reports.StudentMonthAsync(StudentId, _month)) ?? [];
+
+    private async Task MonthAsync(int delta)
+    {
+        _month = _month.AddMonths(delta);
+        await LoadMonthAsync();
+    }
+
+    private async Task GoToAsync(DateOnly month)
+    {
+        _month = month;
+        await LoadMonthAsync();
+    }
 }
