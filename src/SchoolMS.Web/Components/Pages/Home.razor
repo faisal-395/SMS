@@ -1,0 +1,9 @@
+@page "/"
+@inject ICurrentSchool CurrentSchool
+
+<PageHeader Title="Dashboard" Subtitle="@CurrentSchool.School?.Name" Icon="@Icons.Material.Outlined.Dashboard" />
+
+<MudPaper Class="pa-6">
+    <MudText Typo="Typo.h6">Welcome to SchoolMS</MudText>
+    <MudText Class="muted">Use the menu on the left to get started.</MudText>
+</MudPaper>

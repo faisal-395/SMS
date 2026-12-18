@@ -1,0 +1,19 @@
+@inject ILicenseService License
+
+@switch (License.Status)
+{
+    case LicenseStatus.ExpiringSoon:
+        <MudAlert Severity="Severity.Warning" Dense Square Class="license-banner">
+            Your SchoolMS licence expires on @License.ExpiresOn?.ToString("dd MMM yyyy"). Please contact your vendor to renew.
+        </MudAlert>
+        break;
+    case LicenseStatus.Expired:
+    case LicenseStatus.Invalid:
+        <MudAlert Severity="Severity.Error" Dense Square Class="license-banner">
+            <b>Read-only mode.</b> @(License.Message ?? "The licence has expired or is invalid.") You can still view and print everything.
+            <AuthorizeView Policy="@Permissions.Admin.License">
+                <MudLink Href="/admin/license" Class="ml-2" Color="Color.Inherit"><u>Activate licence</u></MudLink>
+            </AuthorizeView>
+        </MudAlert>
+        break;
+}

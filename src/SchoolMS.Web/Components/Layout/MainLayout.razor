@@ -1,0 +1,48 @@
+@inherits LayoutComponentBase
+@inject ICurrentSchool CurrentSchool
+
+<MudThemeProvider Theme="AppTheme.Theme" @bind-IsDarkMode="_dark" />
+<MudPopoverProvider />
+<MudDialogProvider CloseOnEscapeKey="true" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense>
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@(() => _drawerOpen = !_drawerOpen)" aria-label="Toggle menu" />
+        @if (!string.IsNullOrEmpty(CurrentSchool.School?.LogoPath))
+        {
+            <img src="/files/logo?v=@CurrentSchool.School.LogoPath.GetHashCode()" alt="" class="appbar-logo" />
+        }
+        <MudText Typo="Typo.h6" Class="ml-2 text-truncate">@(CurrentSchool.School?.Name ?? "SchoolMS")</MudText>
+        <MudSpacer />
+        <GlobalSearch />
+        <MudTooltip Text="@(_dark ? "Light mode" : "Dark mode")">
+            <MudIconButton Icon="@(_dark ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit" OnClick="@(() => _dark = !_dark)" />
+        </MudTooltip>
+        <UserMenu />
+    </MudAppBar>
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Variant="DrawerVariant.Responsive">
+        <div class="drawer-brand">
+            <MudIcon Icon="@Icons.Material.Filled.School" Class="mr-2" />
+            <span>SchoolMS</span>
+        </div>
+        <NavMenu />
+    </MudDrawer>
+    <MudMainContent>
+        <LicenseBanner />
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4 px-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _dark;
+}

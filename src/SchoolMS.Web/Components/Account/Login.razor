@@ -1,0 +1,95 @@
+@page "/account/login"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Authentication
+@using SchoolMS.Infrastructure.Identity
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+@inject ICurrentSchool CurrentSchool
+@inject NavigationManager Navigation
+@inject ILogger<Login> Logger
+
+<PageTitle>Log in · SchoolMS</PageTitle>
+
+<div class="auth-card">
+    <h1 class="auth-title">Welcome back</h1>
+    <p class="auth-sub">@(CurrentSchool.School?.Name ?? "Sign in to continue")</p>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="auth-error" role="alert">@_error</div>
+    }
+
+    <EditForm Model="Input" method="post" OnValidSubmit="LoginUserAsync" FormName="login">
+        <DataAnnotationsValidator />
+        <label class="auth-label" for="username">User name</label>
+        <InputText id="username" @bind-Value="Input.UserName" class="auth-input" autocomplete="username" autofocus placeholder="e.g. admin" />
+        <ValidationMessage For="() => Input.UserName" class="auth-validation" />
+
+        <label class="auth-label" for="password">Password</label>
+        <InputText id="password" type="password" @bind-Value="Input.Password" class="auth-input" autocomplete="current-password" />
+        <ValidationMessage For="() => Input.Password" class="auth-validation" />
+
+        <label class="auth-check">
+            <InputCheckbox @bind-Value="Input.RememberMe" /> Keep me signed in on this computer
+        </label>
+
+        <button type="submit" class="auth-button">Log in</button>
+    </EditForm>
+    <p class="auth-hint">Forgot your password? Ask the school administrator to reset it.</p>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            // Clear any stale cookie so the login is clean.
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+    }
+
+    private async Task LoginUserAsync()
+    {
+        var user = await UserManager.FindByNameAsync(Input.UserName.Trim());
+        if (user is null || !user.IsActive || user.SchoolId != CurrentSchool.SchoolId)
+        {
+            _error = "Invalid user name or password.";
+            return;
+        }
+
+        var result = await SignInManager.PasswordSignInAsync(user, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            Logger.LogInformation("User {User} logged in", user.UserName);
+            Navigation.NavigateTo(SafeReturnUrl(ReturnUrl), forceLoad: true);
+        }
+        else if (result.IsLockedOut)
+        {
+            _error = "Too many failed attempts. The account is locked for a few minutes.";
+        }
+        else
+        {
+            _error = "Invalid user name or password.";
+        }
+    }
+
+    private static string SafeReturnUrl(string? url) =>
+        !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//") && !url.StartsWith("/\\") && !url.StartsWith("/account/")
+            ? url
+            : "/";
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Enter your user name.")] public string UserName { get; set; } = "";
+        [Required(ErrorMessage = "Enter your password.")] public string Password { get; set; } = "";
+        public bool RememberMe { get; set; }
+    }
+}

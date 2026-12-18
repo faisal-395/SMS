@@ -1,0 +1,35 @@
+<MudNavMenu Color="Color.Inherit" Bordered="false" Class="app-nav">
+    <MudNavLink Href="@NavItems.Dashboard.Href" Match="NavLinkMatch.All" Icon="@NavItems.Dashboard.Icon">@NavItems.Dashboard.Title</MudNavLink>
+    @foreach (var group in _groups)
+    {
+        <MudNavGroup Title="@group.Title" Icon="@group.Icon" Expanded="@IsActiveGroup(group)">
+            @foreach (var link in group.Links)
+            {
+                <MudNavLink Href="@link.Href" Icon="@link.Icon" Match="@(link.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)">@link.Title</MudNavLink>
+            }
+        </MudNavGroup>
+    }
+</MudNavMenu>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private List<NavGroupItem> _groups = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthState is null) return;
+        var user = (await AuthState).User;
+        _groups = NavItems.Groups
+            .Select(g => g with { Links = g.Links.Where(l => l.Permission is null || user.HasClaim(Permissions.ClaimType, l.Permission)).ToList() })
+            .Where(g => g.Links.Count > 0)
+            .ToList();
+    }
+
+    private bool IsActiveGroup(NavGroupItem group)
+    {
+        var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
+        return group.Links.Any(l => path.StartsWith(l.Href, StringComparison.OrdinalIgnoreCase));
+    }
+}

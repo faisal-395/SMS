@@ -1,0 +1,115 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using MudBlazor;
+using MudBlazor.Services;
+using Serilog;
+using SchoolMS.Application;
+using SchoolMS.Application.Abstractions;
+using SchoolMS.Infrastructure;
+using SchoolMS.Infrastructure.Identity;
+using SchoolMS.Infrastructure.Seeding;
+using SchoolMS.Web.Components;
+using SchoolMS.Web.Infrastructure;
+using SchoolMS.Web.Security;
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // Windows Service: run from the install folder, not C:\Windows\System32.
+    ContentRootPath = Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService()
+        ? AppContext.BaseDirectory
+        : null,
+});
+
+builder.Host.UseWindowsService(o => o.ServiceName = "SchoolMS");
+
+var dataRoot = builder.Configuration["Storage:DataRoot"];
+var paths = new StoragePaths(string.IsNullOrWhiteSpace(dataRoot) ? builder.Environment.ContentRootPath : dataRoot);
+paths.EnsureCreated();
+
+// Kestrel on all interfaces so other PCs on the LAN can connect.
+builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://0.0.0.0:5080");
+
+builder.Services.AddSerilog((services, lc) => lc
+    .ReadFrom.Configuration(builder.Configuration)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.File(Path.Combine(paths.Logs, "schoolms-.log"),
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30,
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}"));
+
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+builder.Services.AddMudServices(o =>
+{
+    o.SnackbarConfiguration.PositionClass = Defaults.Classes.Position.BottomRight;
+    o.SnackbarConfiguration.ShowCloseIcon = true;
+    o.SnackbarConfiguration.VisibleStateDuration = 4000;
+});
+
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration, paths);
+builder.Services.AddWebServices();
+
+// Auth: Identity cookies + permission policies.
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingAuthStateProvider>();
+builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+builder.Services.ConfigureApplicationCookie(o =>
+{
+    o.LoginPath = "/account/login";
+    o.LogoutPath = "/account/logout";
+    o.AccessDeniedPath = "/account/access-denied";
+    o.ExpireTimeSpan = TimeSpan.FromHours(10);
+    o.SlidingExpiration = true;
+    o.Cookie.Name = "SchoolMS.Auth";
+});
+builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, AppClaimsPrincipalFactory>();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+builder.Services.AddAuthorization();
+
+builder.Services.AddScoped<CurrentUser>();
+builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser>());
+builder.Services.AddScoped<CircuitHandler, UserCircuitHandler>();
+
+// Keep auth cookies valid across restarts of the Windows service.
+builder.Services.AddDataProtection()
+    .SetApplicationName("SchoolMS")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(paths.Data, "keys")));
+
+var app = builder.Build();
+
+await app.Services.InitialiseDatabaseAsync();
+// DevSeed=false lets you try the first-run wizard in development.
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue("DevSeed", true))
+{
+    await app.Services.SeedDevelopmentDataAsync();
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+}
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
+    ex is not null || ctx.Response.StatusCode >= 500 ? Serilog.Events.LogEventLevel.Error : Serilog.Events.LogEventLevel.Debug);
+
+app.UseAuthentication();
+app.UseMiddleware<CurrentUserMiddleware>();
+app.UseMiddleware<SetupRedirectMiddleware>();
+app.UseAuthorization();
+app.UseAntiforgery();
+
+app.MapStaticAssets();
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+app.MapAppEndpoints();
+
+app.Run();
+
+public partial class Program;

@@ -1,0 +1,23 @@
+@using SchoolMS.Web.Security
+<AuthorizeView>
+    <Authorized>
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense>
+            <ActivatorContent Context="menu">
+                <MudButton Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AccountCircle" EndIcon="@Icons.Material.Filled.ArrowDropDown" Class="ml-1 user-menu-btn" OnClick="@(e => menu.ToggleAsync(e))">
+                    @(context.User.FindFirst(AppClaimsPrincipalFactory.FullNameClaim)?.Value ?? context.User.Identity?.Name)
+                </MudButton>
+            </ActivatorContent>
+            <ChildContent>
+                <MudMenuItem Disabled>
+                    <MudText Typo="Typo.caption">Signed in as <b>@context.User.Identity?.Name</b></MudText>
+                </MudMenuItem>
+                <MudMenuItem Href="/account/change-password" Icon="@Icons.Material.Outlined.Password">Change password</MudMenuItem>
+                <MudDivider />
+                <form action="/account/logout" method="post" class="px-2 py-1">
+                    <AntiforgeryToken />
+                    <MudButton ButtonType="ButtonType.Submit" StartIcon="@Icons.Material.Outlined.Logout" Variant="Variant.Text" FullWidth Color="Color.Error">Log out</MudButton>
+                </form>
+            </ChildContent>
+        </MudMenu>
+    </Authorized>
+</AuthorizeView>

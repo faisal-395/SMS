@@ -1,0 +1,66 @@
+@inject IIdentityService Identity
+@inject ICurrentSchool CurrentSchool
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_fullName" Label="Full name" Required Variant="Variant.Outlined" Class="mb-3" AutoFocus />
+            <MudTextField @bind-Value="_userName" Label="User name" Required Disabled="@(User is not null)" Variant="Variant.Outlined" Class="mb-3"
+                          HelperText="Used to log in. Letters, digits, dot, dash, underscore." />
+            <MudTextField @bind-Value="_email" Label="Email (optional)" Variant="Variant.Outlined" Class="mb-3" />
+            <MudSelect T="string" Label="Roles" MultiSelection @bind-SelectedValues="_roles" Variant="Variant.Outlined" Class="mb-3" Required>
+                @foreach (var role in Roles.Assignable)
+                {
+                    <MudSelectItem T="string" Value="@role">@role</MudSelectItem>
+                }
+            </MudSelect>
+            @if (User is null)
+            {
+                <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password" Required Variant="Variant.Outlined" HelperText="At least 8 characters" />
+            }
+            else
+            {
+                <MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="@(_active ? "Active" : "Disabled (cannot log in)")" />
+            }
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public UserSummary? User { get; set; }
+
+    private MudForm _form = default!;
+    private string _fullName = "", _userName = "", _password = "";
+    private string? _email;
+    private IReadOnlyCollection<string> _roles = new HashSet<string> { Roles.Teacher };
+    private bool _active = true, _busy;
+
+    protected override void OnInitialized()
+    {
+        if (User is null) return;
+        _fullName = User.FullName;
+        _userName = User.UserName;
+        _email = User.Email;
+        _roles = User.Roles.ToHashSet();
+        _active = User.IsActive;
+    }
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (!_roles.Any()) { Ui.Warn("Select at least one role."); return; }
+        _busy = true;
+        var ok = User is null
+            ? await Ui.RunAsync(() => Identity.CreateUserAsync(CurrentSchool.SchoolId, _userName.Trim(), _fullName.Trim(), _email, _password, _roles), "User created.") != default
+            : await Ui.RunAsync(() => Identity.UpdateUserAsync(User.Id, _fullName.Trim(), _email, _roles, _active, User.StaffId), "User updated.");
+        _busy = false;
+        if (ok) Dialog.Close(DialogResult.Ok(true));
+    }
+}

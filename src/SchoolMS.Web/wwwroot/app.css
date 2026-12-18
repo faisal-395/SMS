@@ -1,0 +1,61 @@
+/* ---------- App shell ---------- */
+html, body { font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.appbar-logo { height: 34px; width: 34px; object-fit: contain; border-radius: 6px; margin-left: 4px; }
+.drawer-brand { display: flex; align-items: center; padding: 18px 20px 10px; font-size: 1.15rem; font-weight: 700; letter-spacing: .3px; color: #fff; }
+.app-nav .mud-nav-link.active { background: rgba(255,255,255,.12) !important; color: #fff !important; border-left: 3px solid #6ea8fe; }
+.app-nav .mud-nav-link:hover { background: rgba(255,255,255,.06) !important; }
+.license-banner { position: sticky; top: 48px; z-index: 5; }
+.text-truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.page-header-icon { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: rgba(30,95,168,.1); color: var(--mud-palette-primary); }
+
+.stat-card { padding: 18px; border-radius: 12px; height: 100%; }
+.stat-card .stat-value { font-size: 1.7rem; font-weight: 700; line-height: 1.2; }
+.stat-card .stat-label { color: var(--mud-palette-text-secondary); font-size: .85rem; }
+
+.clickable-row { cursor: pointer; }
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mud-table-cell .money, .text-right { text-align: right; }
+
+/* ---------- Attendance / marks grids ---------- */
+.att-btn { min-width: 38px !important; font-weight: 700 !important; }
+
+/* ---------- Auth pages (static, no MudBlazor JS needed) ---------- */
+.auth-shell { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+    background: radial-gradient(circle at 20% 20%, #2a6fbd 0, #13294b 55%, #0b1830 100%); }
+.auth-brand { display: flex; align-items: center; gap: 12px; color: #fff; margin-bottom: 22px; }
+.auth-brand-title { font-size: 1.6rem; font-weight: 700; }
+.auth-brand-sub { opacity: .75; font-size: .9rem; }
+.auth-card { width: 100%; max-width: 400px; background: #fff; border-radius: 14px; padding: 30px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+.auth-title { font-size: 1.4rem; margin: 0 0 4px; color: #1f2937; }
+.auth-sub { margin: 0 0 18px; color: #6b7280; }
+.auth-label { display: block; font-size: .85rem; font-weight: 600; color: #374151; margin: 12px 0 6px; }
+.auth-input { width: 100%; padding: 11px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+.auth-input:focus { outline: none; border-color: #1e5fa8; box-shadow: 0 0 0 3px rgba(30,95,168,.18); }
+.auth-check { display: flex; align-items: center; gap: 8px; margin: 14px 0; font-size: .9rem; color: #4b5563; }
+.auth-button { display: block; text-align: center; text-decoration: none; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: #1e5fa8; color: #fff; font-weight: 600; font-size: 1rem; cursor: pointer; }
+.auth-button:hover { background: #174d8a; }
+.auth-error { background: #fdecea; color: #b71c1c; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; font-size: .9rem; }
+.auth-validation { color: #b71c1c; font-size: .8rem; margin-top: 4px; }
+.auth-hint { margin: 16px 0 0; font-size: .8rem; color: #9ca3af; text-align: center; }
+
+.setup-card { width: 100%; max-width: 720px; padding: 32px; border-radius: 14px !important; }
+.wizard-steps { display: flex; gap: 8px; }
+.wizard-step { flex: 1; display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #f3f4f6; color: #6b7280; font-weight: 600; font-size: .9rem; }
+.wizard-step.active { background: rgba(30,95,168,.12); color: #1e5fa8; }
+.wizard-step.done { background: rgba(46,125,50,.1); color: #2e7d32; }
+.wizard-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: currentColor; }
+.wizard-dot { color: inherit; }
+.wizard-step .wizard-dot { background: #fff; border: 2px solid currentColor; font-size: .8rem; }
+
+/* ---------- Blazor error UI ---------- */
+#blazor-error-ui { color-scheme: light only; background: lightyellow; bottom: 0; box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2); box-sizing: border-box; display: none; left: 0; padding: 0.6rem 1.25rem 0.7rem 1.25rem; position: fixed; width: 100%; z-index: 1000; }
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
+
+@media print {
+    .mud-appbar, .mud-drawer, .no-print { display: none !important; }
+    .mud-main-content { padding: 0 !important; }
+}
+.muted { color: var(--mud-palette-text-secondary) !important; }
+h1:focus, h1:focus-visible { outline: none; }

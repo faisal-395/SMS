@@ -1,0 +1,87 @@
+@page "/admin/users"
+@attribute [Authorize(Policy = Permissions.Admin.Users)]
+@inject IIdentityService Identity
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+
+<PageHeader Title="Users" Subtitle="Logins for staff. Teachers only see their own sections and subjects." Icon="@Icons.Material.Outlined.ManageAccounts">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="@(() => EditAsync(null))">Add user</MudButton>
+</PageHeader>
+
+<MudDataGrid T="UserSummary" Items="_users" Loading="_loading" Hover Dense Elevation="1" QuickFilter="QuickFilter">
+    <ToolBarContent>
+        <MudTextField @bind-Value="_search" Placeholder="Search users" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate Clearable Class="mt-0" />
+    </ToolBarContent>
+    <Columns>
+        <PropertyColumn Property="u => u.FullName" Title="Name" />
+        <PropertyColumn Property="u => u.UserName" Title="User name" />
+        <TemplateColumn Title="Roles">
+            <CellTemplate>
+                @foreach (var role in context.Item.Roles)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="RoleColor(role)" Variant="Variant.Text">@role</MudChip>
+                }
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="Status">
+            <CellTemplate>
+                @if (context.Item.IsActive)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Active</MudChip>
+                }
+                else
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">Disabled</MudChip>
+                }
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn CellClass="text-right">
+            <CellTemplate>
+                <MudTooltip Text="Edit"><MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(context.Item))" /></MudTooltip>
+                <MudTooltip Text="Reset password"><MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.LockReset" OnClick="@(() => ResetAsync(context.Item))" /></MudTooltip>
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent><MudText Class="muted">No users yet.</MudText></NoRecordsContent>
+</MudDataGrid>
+
+@code {
+    private IReadOnlyList<UserSummary> _users = [];
+    private bool _loading = true;
+    private string? _search;
+
+    private Func<UserSummary, bool> QuickFilter => u => string.IsNullOrWhiteSpace(_search)
+        || u.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || u.UserName.Contains(_search, StringComparison.OrdinalIgnoreCase);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _users = await Identity.ListUsersAsync();
+        _loading = false;
+    }
+
+    private static Color RoleColor(string role) => role switch
+    {
+        Roles.Admin => Color.Error,
+        Roles.Principal => Color.Secondary,
+        Roles.Accountant => Color.Tertiary,
+        _ => Color.Primary,
+    };
+
+    private async Task EditAsync(UserSummary? user)
+    {
+        var parameters = new DialogParameters<UserEditDialog> { { d => d.User, user } };
+        var dialog = await Dialogs.ShowAsync<UserEditDialog>(user is null ? "Add user" : "Edit user", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false }) await LoadAsync();
+    }
+
+    private async Task ResetAsync(UserSummary user)
+    {
+        var parameters = new DialogParameters<ResetPasswordDialog> { { d => d.User, user } };
+        await Dialogs.ShowAsync<ResetPasswordDialog>("Reset password", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+    }
+}

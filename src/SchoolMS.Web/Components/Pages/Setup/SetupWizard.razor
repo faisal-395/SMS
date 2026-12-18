@@ -1,0 +1,122 @@
+@page "/setup"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@using SchoolMS.Application.Setup
+@inject SetupService Setup
+@inject FluentValidation.IValidator<SetupRequest> Validator
+@inject NavigationManager Navigation
+@inject UiHelper Ui
+
+<PageTitle>First-time setup · SchoolMS</PageTitle>
+
+<MudPaper Class="setup-card" Elevation="4">
+    <MudText Typo="Typo.h5">Welcome to SchoolMS</MudText>
+    <MudText Typo="Typo.body2" Class="muted mb-4">Let's set up your school. This takes about a minute and only happens once.</MudText>
+
+    <div class="wizard-steps mb-6">
+        @for (var i = 0; i < _steps.Length; i++)
+        {
+            var index = i;
+            <div class="wizard-step @(index == _step ? "active" : index < _step ? "done" : "")">
+                <span class="wizard-dot">@(index < _step ? "✓" : (index + 1).ToString())</span>
+                <span class="wizard-label">@_steps[index]</span>
+            </div>
+        }
+    </div>
+
+    @if (_checking)
+    {
+        <MudProgressLinear Indeterminate Color="Color.Primary" />
+    }
+    else
+    {
+        <MudForm @ref="_form" Model="_model" Validation="@Validator.ForMud()" ValidationDelay="0">
+            @if (_step == 0)
+            {
+                <MudGrid Spacing="2">
+                    <MudItem xs="12"><MudTextField @bind-Value="_model.SchoolName" For="() => _model.SchoolName" Label="School name" Variant="Variant.Outlined" Required AutoFocus /></MudItem>
+                    <MudItem xs="12"><MudTextField @bind-Value="_model.Address" For="() => _model.Address" Label="Address" Variant="Variant.Outlined" Lines="2" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.Phone" For="() => _model.Phone" Label="Phone" Variant="Variant.Outlined" Placeholder="042-35xxxxxx" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.Email" For="() => _model.Email" Label="Email" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.PrincipalName" For="() => _model.PrincipalName" Label="Principal name" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.RegistrationNo" For="() => _model.RegistrationNo" Label="Registration no." Variant="Variant.Outlined" /></MudItem>
+                </MudGrid>
+            }
+            else if (_step == 1)
+            {
+                <MudAlert Severity="Severity.Info" Dense Class="mb-4">This is the main administrator account. Keep the password safe.</MudAlert>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12"><MudTextField @bind-Value="_model.AdminFullName" For="() => _model.AdminFullName" Label="Your full name" Variant="Variant.Outlined" Required AutoFocus /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.AdminUserName" For="() => _model.AdminUserName" Label="User name" Variant="Variant.Outlined" Required /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.AdminEmail" For="() => _model.AdminEmail" Label="Email (optional)" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.AdminPassword" For="() => _model.AdminPassword" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined" Required HelperText="At least 8 characters" /></MudItem>
+                    <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.ConfirmPassword" For="() => _model.ConfirmPassword" Label="Confirm password" InputType="InputType.Password" Variant="Variant.Outlined" Required /></MudItem>
+                </MudGrid>
+            }
+            else
+            {
+                <MudSimpleTable Dense Elevation="0" Bordered>
+                    <tbody>
+                        <tr><th>School</th><td>@_model.SchoolName</td></tr>
+                        <tr><th>Address</th><td>@_model.Address</td></tr>
+                        <tr><th>Phone</th><td>@_model.Phone</td></tr>
+                        <tr><th>Principal</th><td>@_model.PrincipalName</td></tr>
+                        <tr><th>Admin</th><td>@_model.AdminFullName (<b>@_model.AdminUserName</b>)</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+                <MudText Typo="Typo.body2" Class="muted mt-3">You can change the school profile and add a logo later from School setup → Profile.</MudText>
+            }
+        </MudForm>
+
+        <div class="d-flex justify-space-between mt-6">
+            <MudButton Variant="Variant.Text" Disabled="@(_step == 0 || _busy)" OnClick="@(() => _step--)" StartIcon="@Icons.Material.Filled.ArrowBack">Back</MudButton>
+            @if (_step < _steps.Length - 1)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="NextAsync" EndIcon="@Icons.Material.Filled.ArrowForward">Next</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="FinishAsync" Disabled="_busy" StartIcon="@Icons.Material.Filled.Check">
+                    @(_busy ? "Setting up…" : "Finish setup")
+                </MudButton>
+            }
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private readonly string[] _steps = ["School profile", "Admin account", "Review"];
+    private readonly SetupRequest _model = new();
+    private MudForm _form = default!;
+    private int _step;
+    private bool _busy;
+    private bool _checking = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Setup.IsSetupRequiredAsync())
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+        _checking = false;
+    }
+
+    private async Task NextAsync()
+    {
+        await _form.ValidateAsync();
+        if (_form.IsValid) _step++;
+    }
+
+    private async Task FinishAsync()
+    {
+        _busy = true;
+        var ok = await Ui.RunAsync(() => Setup.CompleteSetupAsync(_model), "Setup complete. Please log in.");
+        _busy = false;
+        if (ok)
+        {
+            SetupRedirectMiddleware.MarkDone();
+            Navigation.NavigateTo("/account/login", forceLoad: true);
+        }
+    }
+}

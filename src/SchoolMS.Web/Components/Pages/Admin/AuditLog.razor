@@ -1,0 +1,58 @@
+@page "/admin/audit"
+@attribute [Authorize(Policy = Permissions.Admin.AuditLog)]
+@using SchoolMS.Application.Auditing
+@inject AuditLogService Audit
+@inject IClock Clock
+
+<PageHeader Title="Audit log" Subtitle="Every change to students, fees, payments and marks." Icon="@Icons.Material.Outlined.History" />
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center" Elevation="1">
+    <MudSelect T="string" Label="Record type" @bind-Value="_entity" Clearable Margin="Margin.Dense" Variant="Variant.Outlined" Style="min-width:200px" @bind-Value:after="ReloadAsync">
+        @foreach (var e in _entities) { <MudSelectItem Value="@e">@e</MudSelectItem> }
+    </MudSelect>
+    <MudTextField T="string" Label="User" @bind-Value="_user" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable DebounceInterval="400" @bind-Value:after="ReloadAsync" />
+    <MudDatePicker Label="From" @bind-Date="_from" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable @bind-Date:after="ReloadAsync" DateFormat="dd/MM/yyyy" />
+    <MudDatePicker Label="To" @bind-Date="_to" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable @bind-Date:after="ReloadAsync" DateFormat="dd/MM/yyyy" />
+</MudPaper>
+
+<MudDataGrid @ref="_grid" T="AuditLogRow" ServerData="LoadAsync" Dense Hover Elevation="1" RowsPerPage="25">
+    <Columns>
+        <TemplateColumn Title="When"><CellTemplate>@Clock.ToLocal(context.Item.Timestamp).ToString("dd MMM yyyy HH:mm")</CellTemplate></TemplateColumn>
+        <PropertyColumn Property="x => x.UserName" Title="User" Sortable="false" />
+        <PropertyColumn Property="x => x.EntityName" Title="Record" Sortable="false" />
+        <TemplateColumn Title="Action">
+            <CellTemplate>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(context.Item.Action switch { "Added" => Color.Success, "Deleted" => Color.Error, _ => Color.Info })">@context.Item.Action</MudChip>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="Changes">
+            <CellTemplate>
+                <div style="max-width:560px;font-family:monospace;font-size:.75rem;word-break:break-all">
+                    @if (context.Item.OldValues is not null) { <div><b>was:</b> @context.Item.OldValues</div> }
+                    @if (context.Item.NewValues is not null) { <div><b>now:</b> @context.Item.NewValues</div> }
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent><MudDataGridPager T="AuditLogRow" PageSizeOptions="[25, 50, 100]" /></PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<AuditLogRow> _grid = default!;
+    private IReadOnlyList<string> _entities = [];
+    private string? _entity, _user;
+    private DateTime? _from, _to;
+
+    protected override async Task OnInitializedAsync() => _entities = await Audit.EntityNamesAsync();
+
+    private async Task<GridData<AuditLogRow>> LoadAsync(GridState<AuditLogRow> state, CancellationToken ct)
+    {
+        var filter = new AuditLogFilter(_entity, _user,
+            _from is { } f ? DateOnly.FromDateTime(f) : null,
+            _to is { } t ? DateOnly.FromDateTime(t) : null);
+        var result = await Audit.QueryAsync(filter, new PageRequest(state.Page, state.PageSize), ct);
+        return new GridData<AuditLogRow> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task ReloadAsync() => _grid.ReloadServerData();
+}

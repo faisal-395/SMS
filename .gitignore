@@ -1,0 +1,14 @@
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+.idea/
+logs/
+data/
+backups/
+*.pem
+*.key
+private*.xml
+publish/
+TestResults/

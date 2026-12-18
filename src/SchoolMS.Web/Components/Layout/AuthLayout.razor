@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="AppTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="auth-shell">
+    <div class="auth-brand">
+        <MudIcon Icon="@Icons.Material.Filled.School" Style="font-size:2.5rem" />
+        <div>
+            <div class="auth-brand-title">SchoolMS</div>
+            <div class="auth-brand-sub">School management, offline-first</div>
+        </div>
+    </div>
+    @Body
+</div>
