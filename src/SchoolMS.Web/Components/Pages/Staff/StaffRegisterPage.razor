@@ -1,0 +1,87 @@
+@page "/staff/attendance/register"
+@attribute [Authorize(Policy = Permissions.Staff.View)]
+@inject StaffAttendanceService Attendance
+@inject UiHelper Ui
+@inject IClock Clock
+
+<PageTitle>Staff register · SchoolMS</PageTitle>
+<PageHeader Title="Staff attendance register" Subtitle="Monthly register for all staff. Holidays are left out." Icon="@Icons.Material.Outlined.CalendarViewMonth">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" data-print="true" Class="no-print">Print</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 align-center no-print">
+    <MudSelect T="DateOnly" Value="_month" ValueChanged="MonthChangedAsync" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+        @foreach (var m in _months) { <MudSelectItem Value="m">@m.ToString("MMMM yyyy")</MudSelectItem> }
+    </MudSelect>
+</MudPaper>
+
+@if (_register is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+}
+else
+{
+    <MudText Typo="Typo.h6" Class="print-only mb-2">Staff attendance — @_month.ToString("MMMM yyyy")</MudText>
+    <MudPaper Elevation="1" Class="register-wrap" Style="max-height:70vh">
+        <table class="register">
+            <thead>
+                <tr>
+                    <th>No.</th><th class="name">Name</th>
+                    @foreach (var d in _register.Days)
+                    {
+                        <th class="@DayCss(d.Kind)" title="@d.Title">@d.Date.Day<span class="dow">@d.Date.DayOfWeek.ToString()[..2]</span></th>
+                    }
+                    <th>P</th><th>A</th><th>L</th><th>Lv</th><th>%</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _register.Rows)
+                {
+                    <tr>
+                        <td>@r.EmployeeNo</td>
+                        <td class="name"><a href="/staff/@r.StaffId">@r.Name</a><div class="muted" style="font-size:.7rem">@r.Designation</div></td>
+                        @for (var i = 0; i < _register.Days.Count; i++)
+                        {
+                            var day = _register.Days[i];
+                            var st = r.Cells[i];
+                            <td class="@DayCss(day.Kind) @(st is { } s ? "c-" + AttendanceUi.Code(s).ToLowerInvariant() : "")">
+                                @(day.Kind == DayKind.Holiday ? "H" : st is { } s2 ? AttendanceUi.Code(s2) : "")
+                            </td>
+                        }
+                        <td>@r.Counts.Present</td>
+                        <td class="@(r.Counts.Absent > 0 ? "c-a" : "")">@r.Counts.Absent</td>
+                        <td>@r.Counts.Late</td>
+                        <td>@r.Counts.Leave</td>
+                        <td><MudText Typo="Typo.body2" Color="@AttendanceUi.PercentColor(r.Counts.Percent)"><b>@AttendanceUi.Percent(r.Counts.Percent)</b></MudText></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </MudPaper>
+    <MudText Typo="Typo.caption" Class="muted mt-2 d-block">P present · A absent · L late · Lv leave · H holiday · shaded columns are weekly days off. Blank days were not marked.</MudText>
+}
+
+@code {
+    private DateOnly _month;
+    private List<DateOnly> _months = [];
+    private StaffRegister? _register;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Clock.Today;
+        _month = new DateOnly(today.Year, today.Month, 1);
+        _months = Enumerable.Range(0, 12).Select(i => _month.AddMonths(-i)).ToList();
+        await LoadAsync();
+    }
+
+    private async Task MonthChangedAsync(DateOnly m)
+    {
+        _month = m;
+        _register = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _register = await Ui.RunAsync(() => Attendance.RegisterAsync(_month));
+
+    private static string DayCss(DayKind k) => k switch { DayKind.Holiday => "hol", DayKind.WeeklyOff => "off", _ => "" };
+}

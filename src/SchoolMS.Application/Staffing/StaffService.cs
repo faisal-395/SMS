@@ -12,6 +12,9 @@ public sealed record StaffRow(
     string Designation, string? Qualification, DateOnly JoinDate, decimal BasicSalary, StaffStatus Status,
     bool IsTeacher, Guid? UserId);
 
+/// <summary>What a staff member teaches in the active session.</summary>
+public sealed record StaffTeaching(string? SessionName, IReadOnlyList<string> ClassTeacherOf, IReadOnlyList<(string Section, string Subject)> Subjects);
+
 public sealed class StaffModel
 {
     public Guid? Id { get; set; }
@@ -69,6 +72,20 @@ public sealed class StaffService(IAppDbContextFactory dbFactory, ICurrentUser us
             Mobile = s.Mobile, Address = s.Address, Designation = s.Designation, Qualification = s.Qualification,
             JoinDate = s.JoinDate, BasicSalary = s.BasicSalary, Status = s.Status, IsTeacher = s.IsTeacher, UserId = s.UserId,
         };
+    }
+
+    public async Task<StaffTeaching> TeachingAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = dbFactory.Create();
+        var session = await db.AcademicSessions.AsNoTracking().OrderByDescending(s => s.IsActive).ThenByDescending(s => s.StartDate)
+            .Select(s => new { s.Id, s.Name }).FirstOrDefaultAsync(ct);
+        var classTeacher = await db.Sections.AsNoTracking().Where(s => s.ClassTeacherId == id)
+            .OrderBy(s => s.Class!.DisplayOrder).ThenBy(s => s.Name).Select(s => s.Class!.Name + " - " + s.Name).ToListAsync(ct);
+        var subjects = session is null ? [] : (await db.TeacherAssignments.AsNoTracking().Where(a => a.StaffId == id && a.SessionId == session.Id)
+                .OrderBy(a => a.Section!.Class!.DisplayOrder).ThenBy(a => a.Section!.Name).ThenBy(a => a.Subject!.Name)
+                .Select(a => new { Section = a.Section!.Class!.Name + " - " + a.Section.Name, Subject = a.Subject!.Name }).ToListAsync(ct))
+            .Select(a => (a.Section, a.Subject)).ToList();
+        return new StaffTeaching(session?.Name, classTeacher, subjects);
     }
 
     public async Task<string> NextEmployeeNoAsync(CancellationToken ct = default)

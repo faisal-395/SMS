@@ -1,6 +1,7 @@
 using SchoolMS.Application.Academics;
 using SchoolMS.Application.Attendance;
 using SchoolMS.Application.Exams;
+using SchoolMS.Application.Payroll;
 using SchoolMS.Application.Messaging;
 using SchoolMS.Application.Abstractions;
 using SchoolMS.Application.Fees;
@@ -53,6 +54,10 @@ public static class Services
     public static MarksService Marks(TestFactory f) => new(f, f.User, Scope(f));
     public static ResultService Results(TestFactory f) => new(f, f.User, Scope(f), new ExcelService(), f.CurrentSchool, Paths, new PdfRenderer(), f.Clock);
     public static PromotionService PromotionWithResults(TestFactory f) => new(f, f.User, new ResultPromotionProvider(f));
+
+    public static StaffAttendanceService StaffAttendance(TestFactory f) => new(f, f.User, f.Clock);
+    public static PayrollSetupService PayrollSetup(TestFactory f) => new(f, f.User, new SalaryComponentValidator(), new PayrollSettingsValidator());
+    public static PayrollService Payroll(TestFactory f) => new(f, f.User, f.Clock, f.CurrentSchool, Paths, new PdfRenderer(), new ExcelService());
 
     private sealed class FixedBalance(decimal dues) : IStudentBalanceProvider
     {

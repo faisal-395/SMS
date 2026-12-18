@@ -1,0 +1,56 @@
+@inject PayrollSetupService Setup
+@inject UiHelper Ui
+@inject FluentValidation.IValidator<SalaryComponentModel> Validator
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="Validator.ForMud()">
+            <MudChipSet T="SalaryComponentKind" @bind-SelectedValue="Model.Kind" SelectionMode="SelectionMode.SingleSelection" Variant="Variant.Outlined" SelectedColor="Color.Primary" Class="mb-3">
+                <MudChip T="SalaryComponentKind" Value="SalaryComponentKind.Allowance" Icon="@Icons.Material.Filled.Add">Allowance</MudChip>
+                <MudChip T="SalaryComponentKind" Value="SalaryComponentKind.Deduction" Icon="@Icons.Material.Filled.Remove">Deduction</MudChip>
+            </MudChipSet>
+            <MudTextField @bind-Value="Model.Name" For="() => Model.Name" Label="Name" Variant="Variant.Outlined" Class="mb-2" AutoFocus />
+            <div class="d-flex flex-wrap gap-1 mb-3">
+                @foreach (var s in Model.Kind == SalaryComponentKind.Allowance ? Allowances : Deductions)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Model.Name = s)">@s</MudChip>
+                }
+            </div>
+            <div class="d-flex gap-3">
+                <MudSelect @bind-Value="Model.CalcType" Label="Calculated as" Variant="Variant.Outlined" Style="max-width:200px">
+                    <MudSelectItem Value="SalaryCalcType.Fixed">Fixed amount</MudSelectItem>
+                    <MudSelectItem Value="SalaryCalcType.PercentOfBasic">% of basic salary</MudSelectItem>
+                </MudSelect>
+                <MudNumericField @bind-Value="Model.Amount" For="() => Model.Amount" Label="@(Model.CalcType == SalaryCalcType.Fixed ? "Amount" : "Percent")" Variant="Variant.Outlined"
+                                 Adornment="@(Model.CalcType == SalaryCalcType.Fixed ? Adornment.Start : Adornment.End)" AdornmentText="@(Model.CalcType == SalaryCalcType.Fixed ? "Rs" : "%")" Min="0" HideSpinButtons />
+            </div>
+            <MudSelect T="Guid?" @bind-Value="Model.StaffId" Label="Applies to" Variant="Variant.Outlined" Class="mt-3" Clearable
+                       HelperText="Leave empty for all staff. A personal entry replaces a school-wide one with the same name.">
+                <MudSelectItem T="Guid?" Value="@((Guid?)null)">All staff</MudSelectItem>
+                @foreach (var s in Staff) { <MudSelectItem T="Guid?" Value="@s.Id">@s.FullName (@s.Designation)</MudSelectItem> }
+            </MudSelect>
+            <MudSwitch @bind-Value="Model.IsActive" Color="Color.Primary" Label="Active" Class="mt-2" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public SalaryComponentModel Model { get; set; } = default!;
+    [Parameter] public IReadOnlyList<StaffRow> Staff { get; set; } = [];
+    private MudForm _form = default!;
+
+    private static readonly string[] Allowances = ["House rent", "Conveyance", "Medical", "Utility", "Special allowance", "Senior teacher allowance"];
+    private static readonly string[] Deductions = ["EOBI", "Provident fund", "Income tax", "Loan installment"];
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        if (await Ui.RunAsync(() => Setup.SaveComponentAsync(Model), "Saved.") != Guid.Empty) Dialog.Close(DialogResult.Ok(true));
+    }
+}

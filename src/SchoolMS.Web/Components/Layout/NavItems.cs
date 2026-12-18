@@ -68,6 +68,10 @@ public static class NavItems
         new("Staff & payroll", Icons.Material.Outlined.Badge,
         [
             new("Staff", "/staff", Icons.Material.Outlined.Badge, Permissions.Staff.View, Exact: true),
+            new("Staff attendance", "/staff/attendance", Icons.Material.Outlined.HowToReg, Permissions.Staff.Attendance, Exact: true),
+            new("Staff register", "/staff/attendance/register", Icons.Material.Outlined.CalendarViewMonth, Permissions.Staff.View),
+            new("Monthly salaries", "/payroll", Icons.Material.Outlined.Payments, Permissions.Payroll.Manage, Exact: true),
+            new("Allowances & rules", "/payroll/setup", Icons.Material.Outlined.Tune, Permissions.Payroll.Manage),
         ]),
         new("Administration", Icons.Material.Outlined.AdminPanelSettings,
         [

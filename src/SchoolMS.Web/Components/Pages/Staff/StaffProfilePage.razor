@@ -1,0 +1,157 @@
+@page "/staff/{Id:guid}"
+@attribute [Authorize(Policy = Permissions.Staff.View)]
+@using SchoolMS.Web.Components.Pages.Payroll
+@inject StaffService StaffSvc
+@inject StaffAttendanceService Attendance
+@inject PayrollService Payroll
+@inject ICurrentUser User
+@inject UiHelper Ui
+@inject IClock Clock
+
+<PageTitle>@(_staff?.FullName ?? "Staff") · SchoolMS</PageTitle>
+
+@if (_staff is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+    return;
+}
+
+<MudBreadcrumbs Items="_crumbs" Class="px-0 pt-0" />
+<MudPaper Class="pa-4 mb-3 d-flex gap-4 align-center flex-wrap">
+    <MudAvatar Color="Color.Primary" Style="width:64px;height:64px;font-size:1.5rem">@string.Concat(_staff.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0]))</MudAvatar>
+    <div class="flex-grow-1">
+        <MudText Typo="Typo.h5"><b>@_staff.FullName</b></MudText>
+        <MudText Class="muted">@_staff.Designation · @_staff.EmployeeNo · joined @_staff.JoinDate.ToString("dd MMM yyyy")</MudText>
+    </div>
+    <MudChip T="string" Color="@(_staff.Status == StaffStatus.Active ? Color.Success : Color.Default)" Variant="Variant.Text">@_staff.Status</MudChip>
+</MudPaper>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-4 mb-3">
+            <MudText Typo="Typo.h6" Class="mb-2">Details</MudText>
+            <MudSimpleTable Dense Elevation="0">
+                <tbody>
+                    <tr><td class="muted">Father / husband</td><td>@_staff.FatherName</td></tr>
+                    <tr><td class="muted">CNIC</td><td>@_staff.Cnic</td></tr>
+                    <tr><td class="muted">Mobile</td><td>@_staff.Mobile</td></tr>
+                    <tr><td class="muted">Address</td><td>@_staff.Address</td></tr>
+                    <tr><td class="muted">Qualification</td><td>@_staff.Qualification</td></tr>
+                    @if (User.HasPermission(Permissions.Payroll.Manage))
+                    {
+                        <tr><td class="muted">Basic salary</td><td><b>@PayrollUi.Rs(_staff.BasicSalary)</b></td></tr>
+                    }
+                    <tr><td class="muted">Login</td><td>@(_staff.UserId is null ? "None" : "Yes")</td></tr>
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+        @if (_teaching is not null && (_teaching.ClassTeacherOf.Count > 0 || _teaching.Subjects.Count > 0 || _staff.IsTeacher))
+        {
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Teaching @(_teaching.SessionName is null ? "" : $"({_teaching.SessionName})")</MudText>
+                @if (_teaching.ClassTeacherOf.Count > 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mb-1">Class teacher of</MudText>
+                    <div class="d-flex flex-wrap gap-1 mb-3">@foreach (var s in _teaching.ClassTeacherOf) { <MudChip T="string" Size="Size.Small" Color="Color.Primary">@s</MudChip> }</div>
+                }
+                @if (_teaching.Subjects.Count > 0)
+                {
+                    <MudSimpleTable Dense Elevation="0">
+                        <thead><tr><th>Section</th><th>Subjects</th></tr></thead>
+                        <tbody>
+                            @foreach (var g in _teaching.Subjects.GroupBy(x => x.Section))
+                            {
+                                <tr><td>@g.Key</td><td>@string.Join(", ", g.Select(x => x.Subject))</td></tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="muted">No subjects assigned. Assign them under School setup → Teacher assignments.</MudText>
+                }
+            </MudPaper>
+        }
+    </MudItem>
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-4 mb-3">
+            <div class="d-flex align-center mb-2">
+                <MudText Typo="Typo.h6">Attendance — @_month.ToString("MMMM yyyy")</MudText>
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Text" Href="/staff/attendance/register">Register</MudButton>
+            </div>
+            @if (_att is { } a)
+            {
+                <div class="d-flex gap-2 flex-wrap mb-2">
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Text">Present @a.Counts.Present</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Text">Absent @a.Counts.Absent</MudChip>
+                    <MudChip T="string" Color="Color.Warning" Variant="Variant.Text">Late @a.Counts.Late</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Text">Leave @a.Counts.Leave</MudChip>
+                </div>
+                <div class="d-flex flex-wrap gap-1">
+                    @for (var i = 0; i < a.Cells.Count; i++)
+                    {
+                        var st = a.Cells[i];
+                        var tip = DayTip(i, st);
+                        <span class="mini-day @(st is { } s ? AttendanceUi.Css(s) : "")" title="@tip">@(i + 1)</span>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudText Class="muted">No attendance this month.</MudText>
+            }
+        </MudPaper>
+        @if (User.HasPermission(Permissions.Payroll.Manage))
+        {
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Salary history</MudText>
+                @if (_slips is { Count: > 0 })
+                {
+                    <MudSimpleTable Dense Hover Elevation="0">
+                        <thead><tr><th>Month</th><th class="text-right">Net</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var s in _slips)
+                            {
+                                <tr>
+                                    <td>@s.Month.ToString("MMMM yyyy") <span class="muted">· @s.SlipNo</span></td>
+                                    <td class="text-right"><b>@PayrollUi.Rs(s.NetSalary)</b></td>
+                                    <td><MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@PayrollUi.StatusColor(s.Status)">@s.Status</MudChip></td>
+                                    <td><MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Print" Href="@($"/payroll/slips.pdf?ids={s.Id}")" Target="_blank" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                else
+                {
+                    <MudText Class="muted">No salary slips yet.</MudText>
+                }
+            </MudPaper>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private StaffModel? _staff;
+    private StaffTeaching? _teaching;
+    private StaffRegisterRow? _att;
+    private IReadOnlyList<SlipRow>? _slips;
+    private DateOnly _month;
+    private List<BreadcrumbItem> _crumbs = [];
+
+    private string DayTip(int i, AttendanceStatus? st) => _month.AddDays(i).ToString("ddd dd MMM") + (st is null ? "" : ": " + st);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _month = new DateOnly(Clock.Today.Year, Clock.Today.Month, 1);
+        _staff = await Ui.RunAsync(() => StaffSvc.GetAsync(Id));
+        if (_staff is null) return;
+        _crumbs = [new("Staff", "/staff"), new(_staff.FullName, null, disabled: true)];
+        _teaching = await StaffSvc.TeachingAsync(Id);
+        var reg = await Attendance.RegisterAsync(_month);
+        _att = reg.Rows.FirstOrDefault(r => r.StaffId == Id);
+        if (User.HasPermission(Permissions.Payroll.Manage)) _slips = await Payroll.StaffSlipsAsync(Id);
+    }
+}

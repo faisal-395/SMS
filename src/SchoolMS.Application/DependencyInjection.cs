@@ -41,6 +41,9 @@ public static class DependencyInjection
         services.AddScoped<Exams.ExamSetupService>();
         services.AddScoped<Exams.MarksService>();
         services.AddScoped<Exams.ResultService>();
+        services.AddScoped<Payroll.StaffAttendanceService>();
+        services.AddScoped<Payroll.PayrollSetupService>();
+        services.AddScoped<Payroll.PayrollService>();
         services.AddScoped<Students.IPromotionResultProvider, Exams.ResultPromotionProvider>();
         return services;
     }

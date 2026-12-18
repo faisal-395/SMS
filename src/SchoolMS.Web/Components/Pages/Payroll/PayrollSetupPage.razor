@@ -1,0 +1,102 @@
+@page "/payroll/setup"
+@attribute [Authorize(Policy = Permissions.Payroll.Manage)]
+@inject PayrollSetupService Setup
+@inject StaffService StaffSvc
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+
+<PageTitle>Allowances & rules · SchoolMS</PageTitle>
+<PageHeader Title="Allowances, deductions & rules" Subtitle="Recurring salary items and how absences are deducted." Icon="@Icons.Material.Outlined.Tune">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ArrowBack" Href="/payroll">Monthly salaries</MudButton>
+</PageHeader>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="8">
+        <MudPaper Class="pa-0">
+            <div class="d-flex align-center pa-3">
+                <MudText Typo="Typo.h6">Allowances & deductions</MudText>
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">Add</MudButton>
+            </div>
+            @if (_components is null)
+            {
+                <MudProgressLinear Indeterminate Color="Color.Primary" />
+            }
+            else if (_components.Count == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Outlined.Tune" Title="Nothing yet" Text="Add allowances like house rent or conveyance, and deductions like EOBI or provident fund." />
+            }
+            else
+            {
+                <MudSimpleTable Dense Hover Elevation="0">
+                    <thead><tr><th>Name</th><th>Type</th><th>Amount</th><th>Applies to</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var c in _components)
+                        {
+                            var row = c;
+                            <tr class="@(row.IsActive ? "" : "muted")">
+                                <td><b>@row.Name</b>@if (!row.IsActive) { <span class="ml-2">(inactive)</span> }</td>
+                                <td><MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(row.Kind == SalaryComponentKind.Allowance ? Color.Success : Color.Error)">@row.Kind</MudChip></td>
+                                <td>@PayrollUi.Describe(row.CalcType, row.Amount)</td>
+                                <td>@(row.StaffName ?? "All staff")</td>
+                                <td class="text-right">
+                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(row))" />
+                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" OnClick="@(() => DeleteAsync(row))" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4">
+            <MudText Typo="Typo.h6" Class="mb-2">Absence rule</MudText>
+            @if (_settings is not null)
+            {
+                <MudSwitch @bind-Value="_settings.DeductAbsences" Color="Color.Primary" Label="Deduct pay for absences" />
+                <MudNumericField @bind-Value="_settings.FreeAbsencesPerMonth" Label="Free absences per month" Min="0" Max="31" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Disabled="@(!_settings.DeductAbsences)" />
+                <MudNumericField @bind-Value="_settings.LatesPerAbsence" Label="Lates that count as one absence" Min="0" Max="31" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3"
+                                 HelperText="0 = lates are never deducted" Disabled="@(!_settings.DeductAbsences)" />
+                <MudSwitch @bind-Value="_settings.DeductLeave" Color="Color.Primary" Label="Deduct leave too" Class="mt-2" Disabled="@(!_settings.DeductAbsences)" />
+                <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense Class="mt-3">
+                    One day's pay = basic ÷ days in the month. Example: basic Rs 30,000 in a 30-day month, 3 absences, @_settings.FreeAbsencesPerMonth free → Rs @((Math.Max(0, 3 - _settings.FreeAbsencesPerMonth) * 1000).ToString("#,0")) deducted.
+                </MudAlert>
+                <div class="d-flex mt-3"><MudSpacer /><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettingsAsync">Save rule</MudButton></div>
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private IReadOnlyList<SalaryComponentRow>? _components;
+    private PayrollSettingsModel? _settings;
+    private IReadOnlyList<StaffRow> _staff = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _staff = await StaffSvc.ListAsync(includeInactive: false);
+        _settings = await Setup.GetSettingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _components = await Ui.RunAsync(() => Setup.ComponentsAsync()) ?? [];
+
+    private async Task EditAsync(SalaryComponentRow? r)
+    {
+        var model = r is null ? new SalaryComponentModel()
+            : new SalaryComponentModel { Id = r.Id, Name = r.Name, Kind = r.Kind, CalcType = r.CalcType, Amount = r.Amount, StaffId = r.StaffId, IsActive = r.IsActive };
+        if (await Dialogs.OpenAsync<ComponentDialog>(r is null ? "Add allowance or deduction" : "Edit " + r.Name,
+                new() { { x => x.Model, model }, { x => x.Staff, _staff } }, DialogExtensions.Small))
+            await LoadAsync();
+    }
+
+    private async Task DeleteAsync(SalaryComponentRow r)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete", $"Delete {r.Name}? Slips already generated keep it.", "Delete", danger: true)) return;
+        if (await Ui.RunAsync(() => Setup.DeleteComponentAsync(r.Id), "Deleted.")) await LoadAsync();
+    }
+
+    private Task SaveSettingsAsync() => Ui.RunAsync(() => Setup.SaveSettingsAsync(_settings!), "Absence rule saved.");
+}

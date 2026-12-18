@@ -110,7 +110,7 @@ public static class RolePermissions
             Permissions.Students.View, Permissions.Students.Admit, Permissions.Students.Edit, Permissions.Students.Withdraw,
             Permissions.Fees.View, Permissions.Fees.Setup, Permissions.Fees.Generate, Permissions.Fees.Collect, Permissions.Fees.Reports,
             Permissions.Sms.Send,
-            Permissions.Staff.View, Permissions.Payroll.Manage,
+            Permissions.Staff.View, Permissions.Staff.Attendance, Permissions.Payroll.Manage,
             Permissions.Reports.View,
         ],
         [Roles.Teacher] =

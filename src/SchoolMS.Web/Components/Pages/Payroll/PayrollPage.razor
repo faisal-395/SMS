@@ -1,0 +1,197 @@
+@page "/payroll"
+@attribute [Authorize(Policy = Permissions.Payroll.Manage)]
+@inject PayrollService Payroll
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+@inject IClock Clock
+
+<PageTitle>Payroll · SchoolMS</PageTitle>
+<PageHeader Title="Monthly salaries" Subtitle="Generate slips, adjust them, finalize, then mark them paid." Icon="@Icons.Material.Outlined.Payments">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Tune" Href="/payroll/setup">Allowances & rules</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    <MudSelect T="DateOnly" Value="_month" ValueChanged="MonthChangedAsync" Label="Month" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+        @foreach (var m in _months) { <MudSelectItem Value="m">@m.ToString("MMMM yyyy")</MudSelectItem> }
+    </MudSelect>
+    <MudSpacer />
+    @if (_data is { Slips.Count: > 0 })
+    {
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.TableView" Href="@($"/payroll/sheet.xlsx?month={_month:yyyy-MM}")" Target="_blank">Excel</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Summarize" Href="@($"/payroll/sheet.pdf?month={_month:yyyy-MM}")" Target="_blank">Salary sheet</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Print" Href="@($"/payroll/slips.pdf?month={_month:yyyy-MM}")" Target="_blank">All slips</MudButton>
+    }
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AutoAwesome" OnClick="GenerateAsync" Disabled="_busy">
+        @(_data is { Slips.Count: > 0 } ? "Regenerate drafts" : "Generate salaries")
+    </MudButton>
+</MudPaper>
+
+@if (_data is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+    return;
+}
+
+<div class="payroll-steps mb-3">
+    @foreach (var (label, done, icon) in Steps)
+    {
+        <div class="step @(done ? "done" : "")"><MudIcon Icon="@(done ? Icons.Material.Filled.CheckCircle : icon)" Size="Size.Small" /> @label</div>
+    }
+</div>
+
+<MudGrid Spacing="2" Class="mb-3">
+    <MudItem xs="6" md="3"><StatCard Label="Staff on payroll" Value="@_data.Slips.Count.ToString()" Icon="@Icons.Material.Outlined.Badge" Color="Color.Primary"
+                                     Hint="@(_data.StaffWithoutSlip > 0 ? $"{_data.StaffWithoutSlip} without a slip" : null)" /></MudItem>
+    <MudItem xs="6" md="3"><StatCard Label="Total net salary" Value="@PayrollUi.Rs(_data.Net)" Icon="@Icons.Material.Outlined.Payments" Color="Color.Info" /></MudItem>
+    <MudItem xs="6" md="3"><StatCard Label="Paid" Value="@PayrollUi.Rs(_data.Paid)" Icon="@Icons.Material.Outlined.CheckCircle" Color="Color.Success"
+                                     Hint="@($"{_data.Slips.Count(s => s.Status == SalarySlipStatus.Paid)} of {_data.Slips.Count} slips")" /></MudItem>
+    <MudItem xs="6" md="3"><StatCard Label="Drafts to review" Value="@_data.Drafts.ToString()" Icon="@Icons.Material.Outlined.EditNote" Color="@(_data.Drafts > 0 ? Color.Warning : Color.Default)" /></MudItem>
+</MudGrid>
+
+@if (_data.Slips.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Payments" Title="@($"No salaries for {_month:MMMM yyyy} yet")"
+                Text="Generate draft slips for all staff. Allowances, deductions and absences are calculated for you; you can adjust each slip before finalizing." />
+    return;
+}
+
+<MudPaper Class="pa-0">
+    <div class="d-flex align-center gap-2 pa-3 flex-wrap">
+        <MudText Typo="Typo.subtitle1"><b>@_selected.Count</b> selected</MudText>
+        <MudSpacer />
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" StartIcon="@Icons.Material.Outlined.Lock" Disabled="@(!Selected(SalarySlipStatus.Draft).Any())" OnClick="FinalizeAsync">Finalize (@Selected(SalarySlipStatus.Draft).Count())</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.Paid" Disabled="@(!Selected(SalarySlipStatus.Finalized).Any())" OnClick="PayAsync">Mark paid (@Selected(SalarySlipStatus.Finalized).Count())</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Print" Disabled="@(_selected.Count == 0)" Href="@SelectedPdf" Target="_blank">Print selected</MudButton>
+        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+            @if (CanReopen) { <MudMenuItem Icon="@Icons.Material.Outlined.LockOpen" OnClick="ReopenAsync" Disabled="@(!Selected(SalarySlipStatus.Finalized).Any())">Reopen finalized</MudMenuItem> }
+            <MudMenuItem Icon="@Icons.Material.Outlined.Delete" IconColor="Color.Error" OnClick="DeleteAsync" Disabled="@(!Selected(SalarySlipStatus.Draft).Any())">Delete drafts</MudMenuItem>
+        </MudMenu>
+    </div>
+    <MudTable T="SlipRow" Items="_data.Slips" Dense Hover Elevation="0" MultiSelection SelectOnRowClick="false" @bind-SelectedItems="_selected" OnRowClick="@(e => OpenAsync(e.Item!))" RowClass="cursor-pointer">
+        <HeaderContent>
+            <MudTh>Emp.</MudTh><MudTh>Name</MudTh>
+            <MudTh Class="text-right">Basic</MudTh><MudTh Class="text-right">Allowances</MudTh><MudTh Class="text-right">Deductions</MudTh>
+            <MudTh Class="text-right">Absent</MudTh><MudTh Class="text-right">Net salary</MudTh><MudTh>Status</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.EmployeeNo</MudTd>
+            <MudTd><b>@context.Name</b><div class="muted" style="font-size:.78rem">@context.Designation</div></MudTd>
+            <MudTd Class="text-right">@PayrollUi.Rs(context.PayableBasic)@if (context.PayableBasic != context.BasicSalary) { <div class="muted" style="font-size:.72rem">pro-rated</div> }</MudTd>
+            <MudTd Class="text-right mud-success-text">@PayrollUi.Rs(context.Allowances)</MudTd>
+            <MudTd Class="text-right mud-error-text">@PayrollUi.Rs(context.Deductions)</MudTd>
+            <MudTd Class="text-right">@(context.DaysAbsent > 0 ? context.DaysAbsent.ToString() : "")@if (context.DaysLate > 0) { <span class="muted"> +@context.DaysLate late</span> }</MudTd>
+            <MudTd Class="text-right"><b>@PayrollUi.Rs(context.NetSalary)</b></MudTd>
+            <MudTd>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@PayrollUi.StatusColor(context.Status)" Icon="@PayrollUi.StatusIcon(context.Status)">@context.Status</MudChip>
+                @if (context.PaidOn is { } p) { <div class="muted" style="font-size:.72rem">@p.ToString("dd MMM") · @context.PaymentMethod</div> }
+            </MudTd>
+        </RowTemplate>
+        <FooterContent>
+            <MudTd colspan="2"><b>Total (@_data.Slips.Count)</b></MudTd>
+            <MudTd Class="text-right"><b>@PayrollUi.Rs(_data.Slips.Sum(s => s.PayableBasic))</b></MudTd>
+            <MudTd Class="text-right"><b>@PayrollUi.Rs(_data.Slips.Sum(s => s.Allowances))</b></MudTd>
+            <MudTd Class="text-right"><b>@PayrollUi.Rs(_data.Slips.Sum(s => s.Deductions))</b></MudTd>
+            <MudTd></MudTd>
+            <MudTd Class="text-right"><b>@PayrollUi.Rs(_data.Net)</b></MudTd>
+            <MudTd></MudTd>
+        </FooterContent>
+    </MudTable>
+</MudPaper>
+<MudText Typo="Typo.caption" Class="muted mt-2 d-block">Click a row to see or adjust the slip. Finalized slips are read-only and freeze that month's attendance for the person.</MudText>
+
+@code {
+    private DateOnly _month;
+    private List<DateOnly> _months = [];
+    private MonthPayroll? _data;
+    private HashSet<SlipRow> _selected = [];
+    private bool _busy;
+
+    private bool CanReopen => User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Principal) || User.IsInRole(Roles.Vendor);
+    private IEnumerable<SlipRow> Selected(SalarySlipStatus s) => _selected.Where(x => x.Status == s);
+    private string SelectedPdf => $"/payroll/slips.pdf?ids={string.Join(',', _selected.Select(s => s.Id))}";
+
+    private IEnumerable<(string, bool, string)> Steps =>
+    [
+        ("Generate", _data!.Slips.Count > 0, Icons.Material.Outlined.AutoAwesome),
+        ("Review & adjust", _data.Slips.Count > 0, Icons.Material.Outlined.EditNote),
+        ("Finalize", _data.Slips.Count > 0 && _data.Drafts == 0, Icons.Material.Outlined.Lock),
+        ("Pay", _data.Slips.Count > 0 && _data.Slips.All(s => s.Status == SalarySlipStatus.Paid), Icons.Material.Outlined.Paid),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var current = new DateOnly(Clock.Today.Year, Clock.Today.Month, 1);
+        _months = Enumerable.Range(-1, 13).Select(i => current.AddMonths(-i)).ToList();
+        // Salaries are normally prepared at the end of the month or start of the next: default to last month early in the month.
+        _month = Clock.Today.Day <= 10 ? current.AddMonths(-1) : current;
+        await LoadAsync();
+    }
+
+    private async Task MonthChangedAsync(DateOnly m)
+    {
+        _month = m;
+        _data = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _selected = [];
+        _data = await Ui.RunAsync(() => Payroll.MonthAsync(_month));
+    }
+
+    private async Task GenerateAsync()
+    {
+        _busy = true;
+        var r = await Ui.RunAsync(() => Payroll.GenerateAsync(_month));
+        _busy = false;
+        if (r is null) return;
+        var parts = new List<string>();
+        if (r.Created > 0) parts.Add($"{r.Created} created");
+        if (r.Updated > 0) parts.Add($"{r.Updated} drafts updated");
+        if (r.Locked > 0) parts.Add($"{r.Locked} finalized left unchanged");
+        Ui.Success(parts.Count > 0 ? $"Salaries for {_month:MMMM yyyy}: {string.Join(", ", parts)}." : "Nothing to generate.");
+        await LoadAsync();
+    }
+
+    private async Task OpenAsync(SlipRow row)
+    {
+        if (await Dialogs.OpenAsync<SlipDialog>("Salary slip", new() { { x => x.SlipId, row.Id } }, DialogExtensions.Medium)) await LoadAsync();
+    }
+
+    private async Task FinalizeAsync()
+    {
+        var ids = Selected(SalarySlipStatus.Draft).Select(s => s.Id).ToList();
+        if (!await Dialogs.ConfirmAsync("Finalize salaries", $"Finalize {ids.Count} slip(s)? They become read-only, and that month's attendance is frozen for these staff.", "Finalize")) return;
+        var n = await Ui.RunAsync(() => Payroll.FinalizeAsync(ids));
+        if (n > 0) Ui.Success($"{n} slip(s) finalized.");
+        await LoadAsync();
+    }
+
+    private async Task PayAsync()
+    {
+        var rows = Selected(SalarySlipStatus.Finalized).ToList();
+        if (await Dialogs.OpenAsync<MarkPaidDialog>("Mark salaries paid",
+                new() { { x => x.SlipIds, rows.Select(r => r.Id).ToList() }, { x => x.Total, rows.Sum(r => r.NetSalary) } }, DialogExtensions.Small))
+            await LoadAsync();
+    }
+
+    private async Task ReopenAsync()
+    {
+        var ids = Selected(SalarySlipStatus.Finalized).Select(s => s.Id).ToList();
+        if (!await Dialogs.ConfirmAsync("Reopen salaries", $"Return {ids.Count} finalized slip(s) to draft so they can be corrected?", "Reopen", danger: true)) return;
+        var n = await Ui.RunAsync(() => Payroll.ReopenAsync(ids));
+        if (n > 0) Ui.Success($"{n} slip(s) reopened.");
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        var ids = Selected(SalarySlipStatus.Draft).Select(s => s.Id).ToList();
+        if (!await Dialogs.ConfirmAsync("Delete drafts", $"Delete {ids.Count} draft slip(s)? Manual adjustments on them are lost.", "Delete", danger: true)) return;
+        var n = await Ui.RunAsync(() => Payroll.DeleteDraftsAsync(ids));
+        if (n > 0) Ui.Success($"{n} draft slip(s) deleted.");
+        await LoadAsync();
+    }
+}

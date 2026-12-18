@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218103424_AddExamsAndResults";
+    public override string LastMigrationId => "20261218105549_AddStaffAttendanceAndPayroll";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2283,6 +2283,439 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("sms_templates");
             });
 
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.PayrollSettings", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("DeductAbsences")
+                    .HasColumnType("boolean")
+                    .HasColumnName("deduct_absences");
+
+                b.Property<bool>("DeductLeave")
+                    .HasColumnType("boolean")
+                    .HasColumnName("deduct_leave");
+
+                b.Property<int>("FreeAbsencesPerMonth")
+                    .HasColumnType("integer")
+                    .HasColumnName("free_absences_per_month");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<int>("LatesPerAbsence")
+                    .HasColumnType("integer")
+                    .HasColumnName("lates_per_absence");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_payroll_settings");
+
+                b.HasIndex("SchoolId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_payroll_settings_school_id")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("payroll_settings");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalaryComponent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<string>("CalcType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("calc_type");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_active");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid?>("StaffId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("staff_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_salary_components");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_salary_components_school_id");
+
+                b.HasIndex("StaffId")
+                    .HasDatabaseName("ix_salary_components_staff_id");
+
+                b.ToTable("salary_components");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalarySlip", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Allowances")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("allowances");
+
+                b.Property<decimal>("BasicSalary")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("basic_salary");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<int>("DaysAbsent")
+                    .HasColumnType("integer")
+                    .HasColumnName("days_absent");
+
+                b.Property<int>("DaysInMonth")
+                    .HasColumnType("integer")
+                    .HasColumnName("days_in_month");
+
+                b.Property<int>("DaysLate")
+                    .HasColumnType("integer")
+                    .HasColumnName("days_late");
+
+                b.Property<int>("DaysLeave")
+                    .HasColumnType("integer")
+                    .HasColumnName("days_leave");
+
+                b.Property<int>("DaysPresent")
+                    .HasColumnType("integer")
+                    .HasColumnName("days_present");
+
+                b.Property<decimal>("Deductions")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("deductions");
+
+                b.Property<DateTime?>("FinalizedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("finalized_at");
+
+                b.Property<string>("FinalizedBy")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("finalized_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<DateOnly>("Month")
+                    .HasColumnType("date")
+                    .HasColumnName("month");
+
+                b.Property<decimal>("NetSalary")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("net_salary");
+
+                b.Property<DateOnly?>("PaidOn")
+                    .HasColumnType("date")
+                    .HasColumnName("paid_on");
+
+                b.Property<decimal>("PayableBasic")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("payable_basic");
+
+                b.Property<string>("PaymentMethod")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("payment_method");
+
+                b.Property<string>("PaymentReference")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("payment_reference");
+
+                b.Property<string>("Remarks")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("remarks");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<string>("SlipNo")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("slip_no");
+
+                b.Property<Guid>("StaffId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("staff_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<decimal>("UnpaidDays")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(5,2)")
+                    .HasColumnName("unpaid_days");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_salary_slips");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_salary_slips_school_id");
+
+                b.HasIndex("SchoolId", "SlipNo")
+                    .IsUnique()
+                    .HasDatabaseName("ix_salary_slips_school_id_slip_no")
+                    .HasFilter("is_deleted = false");
+
+                b.HasIndex("StaffId", "Month")
+                    .IsUnique()
+                    .HasDatabaseName("ix_salary_slips_staff_id_month")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("salary_slips");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalarySlipLine", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("amount");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<int>("DisplayOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("display_order");
+
+                b.Property<bool>("IsAbsenceDeduction")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_absence_deduction");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<bool>("IsManual")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_manual");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("SlipId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("slip_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_salary_slip_lines");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_salary_slip_lines_school_id");
+
+                b.HasIndex("SlipId")
+                    .HasDatabaseName("ix_salary_slip_lines_slip_id");
+
+                b.ToTable("salary_slip_lines");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.StaffAttendance", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date")
+                    .HasColumnName("date");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Remarks")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("remarks");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("StaffId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("staff_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)")
+                    .HasColumnName("status");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_staff_attendance");
+
+                b.HasIndex("Date")
+                    .HasDatabaseName("ix_staff_attendance_date");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_staff_attendance_school_id");
+
+                b.HasIndex("StaffId", "Date")
+                    .IsUnique()
+                    .HasDatabaseName("ix_staff_attendance_staff_id_date")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("staff_attendance");
+            });
+
         modelBuilder.Entity("SchoolMS.Domain.Schools.School", b =>
             {
                 b.Property<Guid>("Id")
@@ -3549,6 +3982,52 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Student");
             });
 
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalaryComponent", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Staffing.Staff", "Staff")
+                    .WithMany()
+                    .HasForeignKey("StaffId")
+                    .HasConstraintName("fk_salary_components_staff_staff_id");
+
+                b.Navigation("Staff");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalarySlip", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Staffing.Staff", "Staff")
+                    .WithMany()
+                    .HasForeignKey("StaffId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_salary_slips_staff_staff_id");
+
+                b.Navigation("Staff");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalarySlipLine", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Payroll.SalarySlip", "Slip")
+                    .WithMany("Lines")
+                    .HasForeignKey("SlipId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_salary_slip_lines_salary_slips_slip_id");
+
+                b.Navigation("Slip");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.StaffAttendance", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Staffing.Staff", "Staff")
+                    .WithMany()
+                    .HasForeignKey("StaffId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_staff_attendance_staff_staff_id");
+
+                b.Navigation("Staff");
+            });
+
         modelBuilder.Entity("SchoolMS.Domain.Students.Enrollment", b =>
             {
                 b.HasOne("SchoolMS.Domain.Academics.Section", "Section")
@@ -3656,6 +4135,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("SchoolMS.Domain.Fees.Payment", b =>
             {
                 b.Navigation("Allocations");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Payroll.SalarySlip", b =>
+            {
+                b.Navigation("Lines");
             });
 
         modelBuilder.Entity("SchoolMS.Domain.Students.Family", b =>

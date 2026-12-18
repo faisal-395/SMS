@@ -144,12 +144,12 @@ Entities: `ExamTerm`, `ExamPaper`, `Mark`, `GradeScale`.
 
 Entities: `Staff`, `StaffAttendance`, `SalaryComponent`, `SalarySlip`.
 
-- [ ] **Staff:** name, father name, CNIC, mobile, address, designation, qualification, join date, basic salary, status, and an optional linked login user (for teachers).
-- [ ] Link Staff → Section class teacher and → TeacherAssignment (from Phase 1).
-- [ ] Staff attendance (daily grid, same pattern as students).
-- [ ] Salary components: allowances and deductions (fixed or %); absence deduction rule (configurable).
-- [ ] **Monthly salary generation:** slips for all staff, editable before finalizing; then finalize and mark paid.
-- [ ] Salary slip PDF plus a monthly salary sheet report.
+- [x] **Staff:** name, father name, CNIC, mobile, address, designation, qualification, join date, basic salary, status, and an optional linked login user (for teachers).
+- [x] Link Staff → Section class teacher and → TeacherAssignment (from Phase 1).
+- [x] Staff attendance (daily grid, same pattern as students).
+- [x] Salary components: allowances and deductions (fixed or %); absence deduction rule (configurable).
+- [x] **Monthly salary generation:** slips for all staff, editable before finalizing; then finalize and mark paid.
+- [x] Salary slip PDF plus a monthly salary sheet report.
 
 **Done when:** monthly salaries can be generated, adjusted, finalized and printed.
 

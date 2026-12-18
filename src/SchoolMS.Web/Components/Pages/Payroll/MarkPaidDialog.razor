@@ -1,0 +1,45 @@
+@inject PayrollService Payroll
+@inject UiHelper Ui
+@inject IClock Clock
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Mark <b>@SlipIds.Count</b> salary slip(s) totalling <b>@PayrollUi.Rs(Total)</b> as paid.</MudText>
+        <DateField @bind-Value="_date" Label="Paid on" Required Max="@Clock.Today" Class="mb-3" />
+        <MudChipSet T="string" @bind-SelectedValue="_method" SelectionMode="SelectionMode.SingleSelection" Variant="Variant.Outlined" SelectedColor="Color.Primary" Class="mb-3">
+            @foreach (var m in PayrollService.PaymentMethods) { <MudChip T="string" Value="@m">@m</MudChip> }
+        </MudChipSet>
+        @if (_method != "Cash")
+        {
+            <MudTextField @bind-Value="_reference" Label="@(_method == "Cheque" ? "Cheque no" : "Transaction reference")" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="60" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveAsync" Disabled="@(_date is null || _method is null || _busy)">Mark paid</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public IReadOnlyList<Guid> SlipIds { get; set; } = [];
+    [Parameter] public decimal Total { get; set; }
+    private DateOnly? _date;
+    private string? _method = "Cash";
+    private string? _reference;
+    private bool _busy;
+
+    protected override void OnInitialized() => _date = Clock.Today;
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var n = await Ui.RunAsync(() => Payroll.MarkPaidAsync(new MarkPaidRequest(SlipIds, _date!.Value, _method!, _reference)));
+        _busy = false;
+        if (n > 0)
+        {
+            Ui.Success($"{n} salary slip(s) marked paid.");
+            Dialog.Close(DialogResult.Ok(true));
+        }
+    }
+}

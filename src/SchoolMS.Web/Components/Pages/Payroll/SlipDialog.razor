@@ -1,0 +1,131 @@
+@inject PayrollService Payroll
+@inject UiHelper Ui
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Outlined.ReceiptLong" />
+            <MudText Typo="Typo.h6">@(_m?.StaffName ?? "Salary slip")</MudText>
+            @if (_m is not null)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@PayrollUi.StatusColor(_m.Status)">@_m.Status</MudChip>
+                <MudText Typo="Typo.body2" Class="muted">@_m.SlipNo · @_m.Month.ToString("MMMM yyyy")</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_m is null)
+        {
+            <MudProgressLinear Indeterminate Color="Color.Primary" />
+        }
+        else
+        {
+            <div class="d-flex gap-2 flex-wrap mb-3">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Basic @PayrollUi.Rs(_m.BasicSalary)</MudChip>
+                @if (_m.PayableBasic != _m.BasicSalary) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info">Pro-rated @PayrollUi.Rs(_m.PayableBasic)</MudChip> }
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(_m.DaysAbsent > 0 ? Color.Error : Color.Default)">Absent @_m.DaysAbsent</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text">Late @_m.DaysLate</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text">Leave @_m.DaysLeave</MudChip>
+                @if (_m.UnpaidDays > 0) { <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Error">Unpaid days @_m.UnpaidDays.ToString("0.##")</MudChip> }
+            </div>
+            <MudSimpleTable Dense Elevation="0" Bordered>
+                <thead><tr><th>Item</th><th style="width:150px">Type</th><th style="width:150px" class="text-right">Amount</th><th style="width:40px"></th></tr></thead>
+                <tbody>
+                    <tr><td><b>Basic salary</b></td><td>Earning</td><td class="text-right"><b>@PayrollUi.Rs(_m.PayableBasic)</b></td><td></td></tr>
+                    @foreach (var line in _m.Lines)
+                    {
+                        var l = line;
+                        <tr @key="l">
+                            <td>
+                                @if (Editable)
+                                {
+                                    <MudTextField @bind-Value="l.Name" Variant="Variant.Text" Margin="Margin.Dense" MaxLength="60" Placeholder="Name" />
+                                }
+                                else { @l.Name }
+                                @if (l.IsAbsenceDeduction && _m.UnpaidDays > 0) { <div class="muted" style="font-size:.75rem">@_m.UnpaidDays.ToString("0.##") day(s) × @PayrollUi.Rs(Math.Round(_m.BasicSalary / Math.Max(1, _m.DaysInMonth)))</div> }
+                            </td>
+                            <td>
+                                @if (Editable)
+                                {
+                                    <MudSelect @bind-Value="l.Kind" Variant="Variant.Text" Margin="Margin.Dense">
+                                        <MudSelectItem Value="SalaryComponentKind.Allowance">Allowance</MudSelectItem>
+                                        <MudSelectItem Value="SalaryComponentKind.Deduction">Deduction</MudSelectItem>
+                                    </MudSelect>
+                                }
+                                else { @l.Kind }
+                            </td>
+                            <td class="text-right">
+                                @if (Editable)
+                                {
+                                    <MudNumericField @bind-Value="l.Amount" Format="0.##" Variant="Variant.Text" Margin="Margin.Dense" Min="0" HideSpinButtons Adornment="Adornment.Start" AdornmentText="Rs" />
+                                }
+                                else
+                                {
+                                    <span class="@(l.Kind == SalaryComponentKind.Deduction ? "mud-error-text" : "")">@(l.Kind == SalaryComponentKind.Deduction ? "−" : "")@PayrollUi.Rs(l.Amount)</span>
+                                }
+                            </td>
+                            <td>@if (Editable) { <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="@(() => _m.Lines.Remove(l))" title="Remove" /> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+            @if (Editable)
+            {
+                <div class="d-flex gap-2 flex-wrap mt-2">
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Color="Color.Success" OnClick="@(() => Add("Bonus", SalaryComponentKind.Allowance))">Bonus</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" Color="Color.Success" OnClick="@(() => Add("Overtime", SalaryComponentKind.Allowance))">Overtime</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Remove" Color="Color.Error" OnClick="@(() => Add("Advance recovery", SalaryComponentKind.Deduction))">Advance recovery</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Remove" Color="Color.Error" OnClick="@(() => Add("Other deduction", SalaryComponentKind.Deduction))">Other deduction</MudButton>
+                </div>
+                <MudText Typo="Typo.caption" Class="muted">Edited and added lines are kept when salaries are regenerated.</MudText>
+            }
+            <div class="d-flex mt-4 pa-3 rounded align-center" style="background:var(--mud-palette-background-gray)">
+                <div>
+                    <MudText Typo="Typo.body2">Allowances <b>@PayrollUi.Rs(_m.Allowances)</b> · Deductions <b>@PayrollUi.Rs(_m.Deductions)</b></MudText>
+                    <MudText Typo="Typo.caption" Class="muted">@SchoolMS.Application.Common.Money.InWords(_m.Net)</MudText>
+                </div>
+                <MudSpacer />
+                <MudText Typo="Typo.h5" Color="@(_m.Net < 0 ? Color.Error : Color.Primary)"><b>@PayrollUi.Rs(_m.Net)</b></MudText>
+            </div>
+            <MudTextField @bind-Value="_m.Remarks" Label="Remarks (printed on the slip)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" MaxLength="300" ReadOnly="@(!Editable)" />
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (_m is not null)
+        {
+            <MudButton StartIcon="@Icons.Material.Outlined.Print" Href="@($"/payroll/slips.pdf?ids={_m.Id}")" Target="_blank">Print</MudButton>
+        }
+        <MudSpacer />
+        <MudButton OnClick="@(() => Dialog.Cancel())">@(Editable ? "Cancel" : "Close")</MudButton>
+        @if (Editable)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving">Save</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid SlipId { get; set; }
+    private SlipEditModel? _m;
+    private bool _saving;
+
+    private bool Editable => _m?.Status == SalarySlipStatus.Draft;
+
+    protected override async Task OnInitializedAsync() => _m = await Ui.RunAsync(() => Payroll.GetSlipAsync(SlipId));
+
+    private void Add(string name, SalaryComponentKind kind)
+    {
+        var n = name;
+        for (var i = 2; _m!.Lines.Any(l => l.Name.Equals(n, StringComparison.OrdinalIgnoreCase)); i++) n = $"{name} {i}";
+        _m.Lines.Add(new SlipLineModel { Name = n, Kind = kind, IsManual = true });
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        var ok = await Ui.RunAsync(() => Payroll.SaveSlipAsync(_m!), "Salary slip saved.");
+        _saving = false;
+        if (ok) Dialog.Close(DialogResult.Ok(true));
+    }
+}

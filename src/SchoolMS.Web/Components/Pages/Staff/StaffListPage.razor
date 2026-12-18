@@ -21,7 +21,7 @@
         <PropertyColumn Property="x => x.EmployeeNo" Title="Emp. no." />
         <TemplateColumn Title="Name" SortBy="x => x.FullName">
             <CellTemplate>
-                <div><b>@context.Item.FullName</b></div>
+                <div><MudLink Href="@($"/staff/{context.Item.Id}")"><b>@context.Item.FullName</b></MudLink></div>
                 @if (context.Item.FatherName is not null) { <div class="muted" style="font-size:.8rem">s/o, d/o @context.Item.FatherName</div> }
             </CellTemplate>
         </TemplateColumn>

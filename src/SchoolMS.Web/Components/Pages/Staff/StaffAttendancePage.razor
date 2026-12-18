@@ -1,0 +1,160 @@
+@page "/staff/attendance"
+@attribute [Authorize(Policy = Permissions.Staff.Attendance)]
+@inject StaffAttendanceService Attendance
+@inject UiHelper Ui
+@inject IClock Clock
+
+<PageTitle>Staff attendance · SchoolMS</PageTitle>
+<PageHeader Title="Staff attendance" Subtitle="Everyone starts as present: tap a person to change their status. Absences feed into salary." Icon="@Icons.Material.Outlined.HowToReg">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.CalendarViewMonth" Href="/staff/attendance/register">Monthly register</MudButton>
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    <div class="d-flex align-center gap-1">
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" OnClick="@(() => MoveAsync(-1))" title="Previous day" />
+        <DateField Value="_date" ValueChanged="DateChangedAsync" Label="Date" Margin="Margin.Dense" Max="@Clock.Today" Style="max-width:160px" />
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" OnClick="@(() => MoveAsync(1))" Disabled="@(_date >= Clock.Today)" title="Next day" />
+        @if (_date != Clock.Today)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => DateChangedAsync(Clock.Today))">Today</MudButton>
+        }
+    </div>
+    <MudSpacer />
+    @if (_sheet is { Rows.Count: > 0 })
+    {
+        @foreach (var s in AttendanceUi.All)
+        {
+            var status = s;
+            <MudChip T="string" Color="@AttendanceUi.Color(status)" Variant="Variant.Text">@status: <b class="ml-1">@_status.Values.Count(v => v == status)</b></MudChip>
+        }
+    }
+</MudPaper>
+
+@if (_sheet is null)
+{
+    <MudProgressLinear Indeterminate Color="Color.Primary" />
+    return;
+}
+
+@if (_sheet.DayKind == DayKind.Holiday)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3" Icon="@Icons.Material.Outlined.BeachAccess">@_date.ToString("dddd, dd MMM yyyy") is a holiday: <b>@_sheet.HolidayTitle</b>.</MudAlert>
+}
+else if (_sheet.DayKind == DayKind.WeeklyOff)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@_date.ToString("dddd") is normally a day off. Save only if the school was open.</MudAlert>
+}
+@if (_sheet.AlreadyMarked)
+{
+    <MudAlert Severity="Severity.Success" Variant="Variant.Text" Dense Class="mb-2" Icon="@Icons.Material.Outlined.CheckCircle">Already marked. Changes update the saved register.</MudAlert>
+}
+
+@if (_sheet.Rows.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.PersonOff" Title="No staff" Text="Add staff members first." />
+    return;
+}
+
+<div class="att-grid">
+    @foreach (var row in _sheet.Rows)
+    {
+        var r = row;
+        var st = _status[r.StaffId];
+        <div class="att-card @AttendanceUi.Css(st) @(CanSave ? "" : "readonly")" @key="r.StaffId">
+            <div class="att-main" @onclick="@(() => Set(r.StaffId, AttendanceRules.Next(st)))" title="Tap to change">
+                <MudAvatar Size="Size.Medium" Color="@AttendanceUi.Color(st)" Variant="Variant.Outlined">@Initials(r.Name)</MudAvatar>
+                <div class="att-name">
+                    <div class="text-truncate"><b>@r.Name</b></div>
+                    <div class="muted text-truncate" style="font-size:.8rem">@r.Designation · @r.EmployeeNo</div>
+                </div>
+                <span class="att-code">@AttendanceUi.Code(st)</span>
+            </div>
+            <div class="d-flex align-center gap-1 att-actions">
+                @foreach (var s in AttendanceUi.All)
+                {
+                    var status = s;
+                    <MudButton Size="Size.Small" Class="att-btn" Disabled="@(!CanSave)" Variant="@(st == status ? Variant.Filled : Variant.Text)" Color="@AttendanceUi.Color(status)"
+                               OnClick="@(() => Set(r.StaffId, status))" title="@status.ToString()">@AttendanceUi.Code(status)</MudButton>
+                }
+            </div>
+            @if (st != AttendanceStatus.Present || !string.IsNullOrEmpty(_remarks[r.StaffId]))
+            {
+                <MudTextField T="string" Value="_remarks[r.StaffId]" ValueChanged="@(v => { _remarks[r.StaffId] = v; _dirty = true; })" Placeholder="Reason, e.g. sick leave"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="200" Disabled="@(!CanSave)" Class="mt-1" />
+            }
+        </div>
+    }
+</div>
+
+@if (CanSave)
+{
+    <div class="sticky-actions d-flex align-center gap-3 mt-3">
+        @if (_dirty) { <MudText Typo="Typo.body2" Color="Color.Warning">Unsaved changes</MudText> }
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Outlined.DoneAll" OnClick="AllPresent">All present</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_saving">
+            @(_sheet.AlreadyMarked ? "Update attendance" : "Save attendance")
+        </MudButton>
+    </div>
+}
+
+@code {
+    private DateOnly _date;
+    private StaffAttendanceSheet? _sheet;
+    private Dictionary<Guid, AttendanceStatus> _status = [];
+    private Dictionary<Guid, string?> _remarks = [];
+    private bool _dirty, _saving;
+
+    private bool CanSave => _sheet is not null && _sheet.DayKind != DayKind.Holiday;
+
+    private static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0]));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _date = Clock.Today;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _sheet = await Ui.RunAsync(() => Attendance.SheetAsync(_date));
+        _dirty = false;
+        if (_sheet is null) return;
+        _status = _sheet.Rows.ToDictionary(r => r.StaffId, r => r.Status);
+        _remarks = _sheet.Rows.ToDictionary(r => r.StaffId, r => r.Remarks);
+    }
+
+    private async Task DateChangedAsync(DateOnly? d)
+    {
+        if (d is not { } date || date > Clock.Today) return;
+        _date = date;
+        _sheet = null;
+        await LoadAsync();
+    }
+
+    private Task MoveAsync(int days) => DateChangedAsync(_date.AddDays(days));
+
+    private void Set(Guid id, AttendanceStatus s)
+    {
+        if (!CanSave) return;
+        _status[id] = s;
+        _dirty = true;
+    }
+
+    private void AllPresent()
+    {
+        foreach (var id in _status.Keys.ToList()) _status[id] = AttendanceStatus.Present;
+        _dirty = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        var entries = _sheet!.Rows.Select(r => new StaffAttendanceEntry(r.StaffId, _status[r.StaffId], _remarks[r.StaffId])).ToList();
+        var counts = await Ui.RunAsync(() => Attendance.SaveAsync(_date, entries));
+        _saving = false;
+        if (counts is null) return;
+        Ui.Success($"Staff attendance saved: {counts.Present} present, {counts.Absent} absent, {counts.Late} late, {counts.Leave} on leave.");
+        await LoadAsync();
+    }
+}
