@@ -122,11 +122,21 @@ public sealed class AttendanceReportService(
             ClassName = e.Section!.Class!.Name, Order = e.Section.Class.DisplayOrder, Section = e.Section.Name, e.RollNo,
         }).ToListAsync(ct);
         var ids = students.Select(s => s.StudentId).ToList();
-        var records = await db.StudentAttendance.AsNoTracking()
-            .Where(a => ids.Contains(a.StudentId) && a.Date >= f.From && a.Date <= f.To)
-            .Select(a => new { a.StudentId, a.Date, a.Status }).ToListAsync(ct);
-        var counts = records.Where(r => !holidays.ContainsKey(r.Date)).GroupBy(r => r.StudentId)
-            .ToDictionary(g => g.Key, g => AttendanceCounts.From(g.Select(r => r.Status)));
+        // Counted in the database: a session of daily attendance for 2,000 students is ~400k rows.
+        var holidayDates = holidays.Keys.ToList();
+        var grouped = await db.StudentAttendance.AsNoTracking()
+            .Where(a => ids.Contains(a.StudentId) && a.Date >= f.From && a.Date <= f.To && !holidayDates.Contains(a.Date))
+            .GroupBy(a => new { a.StudentId, a.Status })
+            .Select(g => new { g.Key.StudentId, g.Key.Status, Count = g.Count() })
+            .ToListAsync(ct);
+        var counts = grouped.GroupBy(r => r.StudentId).ToDictionary(g => g.Key, g => g.Aggregate(AttendanceCounts.Zero,
+            (c, r) => r.Status switch
+            {
+                AttendanceStatus.Present => c with { Present = c.Present + r.Count },
+                AttendanceStatus.Absent => c with { Absent = c.Absent + r.Count },
+                AttendanceStatus.Late => c with { Late = c.Late + r.Count },
+                _ => c with { Leave = c.Leave + r.Count },
+            }));
 
         return students
             .OrderBy(s => s.Order).ThenBy(s => s.Section).ThenBy(s => int.TryParse(s.RollNo, out var n) ? n : int.MaxValue).ThenBy(s => s.FullName)

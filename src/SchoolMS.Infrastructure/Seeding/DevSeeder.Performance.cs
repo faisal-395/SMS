@@ -41,7 +41,11 @@ public static partial class DevSeeder
             existing = await db.Students.CountAsync(s => s.Status == StudentStatus.Active, ct);
             prefix = (await db.Schools.AsNoTracking().FirstAsync(ct)).AdmissionNoPrefix ?? "";
         }
-        if (existing >= targetStudents) return;
+        if (existing < targetStudents) await AddPerformanceStudentsAsync();
+        await SeedPerformanceAttendanceAsync(factory, sessionId, sessionStart, clock.Today, logger, ct);
+
+        async Task AddPerformanceStudentsAsync()
+        {
 
         var watch = Stopwatch.StartNew();
         logger.LogInformation("Performance seed: adding {Count} students…", targetStudents - existing);
@@ -114,5 +118,34 @@ public static partial class DevSeeder
             }
         }
         logger.LogInformation("Performance seed: {Payments} payments in {Seconds:0.0}s", payments, watch.Elapsed.TotalSeconds);
+        }
+    }
+
+    /// <summary>
+    /// A full session of daily attendance for every enrolled student (Monday to Saturday, up to yesterday):
+    /// about 94% present, 3% late, 3% absent. Bulk SQL because it is several hundred thousand rows.
+    /// </summary>
+    private static async Task SeedPerformanceAttendanceAsync(AppDbContextFactory factory, Guid sessionId, DateOnly from, DateOnly today,
+        ILogger logger, CancellationToken ct)
+    {
+        await using var db = factory.CreateDbContext();
+        var enrolled = await db.Enrollments.CountAsync(e => e.SessionId == sessionId, ct);
+        var marked = await db.StudentAttendance.CountAsync(a => a.SessionId == sessionId, ct);
+        if (marked >= enrolled * 100) return;
+
+        var watch = Stopwatch.StartNew();
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+        var rows = await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO student_attendance (id, student_id, session_id, section_id, date, status, school_id, created_at, created_by, is_deleted)
+            SELECT gen_random_uuid(), e.student_id, e.session_id, e.section_id, d::date,
+                   CASE WHEN r < 0.03 THEN 'Absent' WHEN r < 0.06 THEN 'Late' ELSE 'Present' END,
+                   e.school_id, now(), 'perf-seed', false
+            FROM enrollments e
+            CROSS JOIN generate_series({from}::timestamp, {today.AddDays(-1)}::timestamp, interval '1 day') AS d
+            CROSS JOIN LATERAL (SELECT random() AS r) x
+            WHERE e.session_id = {sessionId} AND NOT e.is_deleted AND extract(isodow FROM d) <> 7
+              AND NOT EXISTS (SELECT 1 FROM student_attendance a WHERE a.student_id = e.student_id AND a.date = d::date AND NOT a.is_deleted)
+            """, ct);
+        logger.LogInformation("Performance seed: {Rows} attendance rows in {Seconds:0.0}s", rows, watch.Elapsed.TotalSeconds);
     }
 }

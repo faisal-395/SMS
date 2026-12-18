@@ -29,7 +29,7 @@
     <MudText><b>@_rows.Count</b> students · <b class="text-error">@Money.Format(_rows.Sum(r => r.Outstanding))</b> outstanding</MudText>
 </MudPaper>
 
-<MudTable Items="_rows" Dense Hover Elevation="1" Loading="_loading" MultiSelection="@User.HasPermission(Permissions.Sms.Send)" SelectOnRowClick="false"
+<MudTable RowsPerPage="100" Items="_rows" Dense Hover Elevation="1" Loading="_loading" MultiSelection="@User.HasPermission(Permissions.Sms.Send)" SelectOnRowClick="false"
           @bind-SelectedItems="_selected" RowClassFunc="@((_, _) => "clickable-row")"
           OnRowClick="@((TableRowClickEventArgs<DefaulterRow> e) => Nav.NavigateTo($"/fees/collect?student={e.Item!.StudentId}"))">
     <HeaderContent>
@@ -45,6 +45,7 @@
         <MudTd Style="text-align:right"><b>@Money.Format(context.Outstanding)</b></MudTd>
     </RowTemplate>
     <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Celebration" Title="No defaulters" Text="Everyone in this selection is up to date." /></NoRecordsContent>
+    <PagerContent><MudTablePager PageSizeOptions="[50, 100, 250, 1000]" HideRowsPerPage="false" /></PagerContent>
 </MudTable>
 
 @code {

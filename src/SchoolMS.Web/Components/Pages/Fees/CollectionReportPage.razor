@@ -43,7 +43,7 @@
             </MudPaper>
         </MudItem>
     </MudGrid>
-    <MudTable Items="r.Rows" Dense Hover Elevation="1" FixedHeader Height="calc(100vh - 380px)">
+    <MudTable RowsPerPage="100" Items="r.Rows" Dense Hover Elevation="1" FixedHeader Height="calc(100vh - 380px)">
         <HeaderContent>
             <MudTh>Receipt</MudTh><MudTh>Date</MudTh><MudTh>Student</MudTh><MudTh>Class</MudTh><MudTh>Method</MudTh><MudTh>By</MudTh><MudTh Style="text-align:right">Amount</MudTh>
         </HeaderContent>
@@ -60,7 +60,8 @@
             </MudTd>
         </RowTemplate>
         <NoRecordsContent><MudText Class="muted pa-4">No payments in this period.</MudText></NoRecordsContent>
-    </MudTable>
+        <PagerContent><MudTablePager PageSizeOptions="[50, 100, 250, 1000]" HideRowsPerPage="false" /></PagerContent>
+</MudTable>
 }
 
 @code {

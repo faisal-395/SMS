@@ -202,11 +202,11 @@ Entities: `Staff`, `StaffAttendance`, `SalaryComponent`, `SalarySlip`.
 
 ## Phase 9 — Hardening & pilot
 
-- [ ] Test the full flows end to end with seeded data for a full year (sessions, promotions, 12 months of fees).
-- [ ] Performance check: 2,000 students, 24,000 vouchers. Lists and reports should load in under 2 seconds on a modest PC.
-- [ ] Security pass: every page has a policy, teachers can't reach fee or admin pages, there are no secrets in the repo, and the DB isn't reachable from the LAN.
-- [ ] User guide (Markdown → PDF) for Admin, Accountant and Teacher.
-- [ ] Pilot with one real school and collect feedback in `FEEDBACK.md`.
+- [x] Test the full flows end to end with seeded data for a full year (sessions, promotions, 12 months of fees). _(`tests/.../Flows/FullYearFlowTests.cs`)_
+- [x] Performance check: 2,000 students, 24,000 vouchers. Lists and reports should load in under 2 seconds on a modest PC. _(see `docs/PERFORMANCE.md`; re-measure on the pilot PC)_
+- [x] Security pass: every page has a policy, teachers can't reach fee or admin pages, there are no secrets in the repo, and the DB isn't reachable from the LAN. _(see `docs/SECURITY.md`)_
+- [x] User guide (Markdown → PDF) for Admin, Accountant and Teacher. _(`docs/user-guide/`, rebuilt with `build/guide`)_
+- [ ] Pilot with one real school and collect feedback in `FEEDBACK.md`. _(template and visit checklist ready; needs a real school)_
 
 ---
 

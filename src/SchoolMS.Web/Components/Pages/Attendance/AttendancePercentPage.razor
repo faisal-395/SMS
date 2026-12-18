@@ -30,7 +30,7 @@
     </MudSelect>
 </MudPaper>
 
-<MudTable Items="_rows" Dense Hover Elevation="1" Loading="_loading" RowClassFunc="@((_, _) => "clickable-row")" Filter="Matches"
+<MudTable RowsPerPage="100" Items="_rows" Dense Hover Elevation="1" Loading="_loading" RowClassFunc="@((_, _) => "clickable-row")" Filter="Matches"
           OnRowClick="@((TableRowClickEventArgs<PercentRow> e) => Nav.NavigateTo($"/students/{e.Item!.StudentId}"))">
     <ToolBarContent>
         <MudText Typo="Typo.h6">@_rows.Count students · @_from.ToString("dd MMM") – @_to.ToString("dd MMM yyyy")</MudText>
@@ -64,6 +64,7 @@
         <MudTd>@context.GuardianMobile</MudTd>
     </RowTemplate>
     <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Insights" Title="Nothing to show" Text="No students match this selection." /></NoRecordsContent>
+    <PagerContent><MudTablePager PageSizeOptions="[50, 100, 250, 1000]" HideRowsPerPage="false" /></PagerContent>
 </MudTable>
 
 @code {

@@ -1,0 +1,9 @@
+{
+  "name": "schoolms-user-guide",
+  "private": true,
+  "description": "Builds docs/user-guide/user-guide.pdf from the Markdown guide. Run: npm install && node build-guide.mjs",
+  "type": "module",
+  "dependencies": {
+    "marked": "^15.0.0"
+  }
+}

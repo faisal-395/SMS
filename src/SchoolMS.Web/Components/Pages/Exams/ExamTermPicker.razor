@@ -50,7 +50,7 @@
             SessionId = await Lookups.ActiveSessionIdAsync();
             await SessionIdChanged.InvokeAsync(SessionId);
         }
-        await LoadTermsAsync(keepSelection: true);
+        await LoadTermsAsync(keepSelection: true, notifyKept: true);
     }
 
     private async Task SessionChangedAsync(Guid? id)
@@ -60,11 +60,16 @@
         await LoadTermsAsync(keepSelection: false);
     }
 
-    private async Task LoadTermsAsync(bool keepSelection)
+    private async Task LoadTermsAsync(bool keepSelection, bool notifyKept = false)
     {
         _terms = SessionId is { } s ? await Setup.TermsAsync(s) : [];
         _loaded = true;
-        if (keepSelection && (IsAnnual || _terms.Any(t => t.Id == TermId))) return;
+        if (keepSelection && (IsAnnual || _terms.Any(t => t.Id == TermId)))
+        {
+            // On first load a term from the link (e.g. ?term=…) is kept; tell the page so it loads the data for it.
+            if (notifyKept) await Changed.InvokeAsync((TermId, IsAnnual));
+            return;
+        }
         // Default to the latest term that has marks, else the first.
         var pick = _terms.LastOrDefault(t => t.MarksEntered > 0) ?? _terms.FirstOrDefault();
         await TermChangedAsync(pick?.Id.ToString());

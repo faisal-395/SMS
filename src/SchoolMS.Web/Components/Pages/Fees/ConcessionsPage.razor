@@ -21,7 +21,7 @@
     <MudText Class="muted">@Visible.Count() concession(s)</MudText>
 </MudPaper>
 
-<MudTable Items="Visible" Hover Dense Elevation="1" RowClassFunc="@((_, _) => "clickable-row")" OnRowClick="@((TableRowClickEventArgs<ConcessionRow> e) => Nav.NavigateTo($"/students/{e.Item!.StudentId}"))">
+<MudTable RowsPerPage="100" Items="Visible" Hover Dense Elevation="1" RowClassFunc="@((_, _) => "clickable-row")" OnRowClick="@((TableRowClickEventArgs<ConcessionRow> e) => Nav.NavigateTo($"/students/{e.Item!.StudentId}"))">
     <HeaderContent>
         <MudTh>Student</MudTh><MudTh>Class</MudTh><MudTh>Fee head</MudTh><MudTh>Concession</MudTh><MudTh>Reason</MudTh><MudTh>Valid until</MudTh><MudTh></MudTh>
     </HeaderContent>
@@ -41,6 +41,7 @@
         </MudTd>
     </RowTemplate>
     <NoRecordsContent><EmptyState Icon="@Icons.Material.Outlined.Discount" Title="No concessions" Text="Add one for staff children, orphans, merit scholarships and so on." /></NoRecordsContent>
+    <PagerContent><MudTablePager PageSizeOptions="[50, 100, 250, 1000]" HideRowsPerPage="false" /></PagerContent>
 </MudTable>
 
 @code {
