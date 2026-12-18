@@ -1,0 +1,80 @@
+@inject TeacherAssignmentService Assignments
+@inject LookupService Lookups
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudSelect T="Guid" @bind-Value="Model.StaffId" Label="Teacher" Variant="Variant.Outlined" Class="mb-3" Required>
+            @foreach (var t in _teachers) { <MudSelectItem Value="t.Id">@t.Name</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="Guid" Value="Model.SectionId" ValueChanged="OnSectionChanged" Label="Class / section" Variant="Variant.Outlined" Class="mb-3" Required>
+            @foreach (var s in _sections) { <MudSelectItem Value="s.Id">@s.Label</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="Guid" @bind-Value="Model.SubjectId" Label="Subject" Variant="Variant.Outlined" Required Disabled="@(Model.SectionId == Guid.Empty)"
+                   HelperText="@(_subjects.Count == 0 && Model.SectionId != Guid.Empty ? "No subjects are mapped to this class yet." : null)">
+            @foreach (var s in _subjects) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+        </MudSelect>
+        @if (_teachers.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense Class="mt-3">No teachers yet. Add them on the <MudLink Href="/staff">Staff</MudLink> page.</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@(_savedAny ? "Done" : "Cancel")</MudButton>
+        @if (Model.Id is null)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => SaveAsync(keepOpen: true))">Save & add another</MudButton>
+        }
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(keepOpen: false))">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public TeacherAssignmentModel Model { get; set; } = default!;
+    private IReadOnlyList<LookupItem> _teachers = [];
+    private IReadOnlyList<SectionLookup> _sections = [];
+    private IReadOnlyList<LookupItem> _subjects = [];
+    private bool _savedAny;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _teachers = await Lookups.TeachersAsync();
+        _sections = await Lookups.SectionsAsync();
+        if (Model.SectionId != Guid.Empty) await LoadSubjectsAsync();
+    }
+
+    private async Task OnSectionChanged(Guid id)
+    {
+        Model.SectionId = id;
+        Model.SubjectId = Guid.Empty;
+        await LoadSubjectsAsync();
+    }
+
+    private async Task LoadSubjectsAsync()
+    {
+        var classId = _sections.FirstOrDefault(s => s.Id == Model.SectionId)?.ClassId;
+        _subjects = classId is null ? [] : await Lookups.SubjectsAsync(classId);
+    }
+
+    private async Task SaveAsync(bool keepOpen)
+    {
+        if (await Ui.RunAsync(() => Assignments.SaveAsync(Model), "Assignment saved.") == default) return;
+        _savedAny = true;
+        if (keepOpen)
+        {
+            Model.Id = null;
+            Model.SubjectId = Guid.Empty;
+        }
+        else
+        {
+            Dialog.Close(DialogResult.Ok(true));
+        }
+    }
+
+    // After "Save & add another", closing still refreshes the list.
+    private void Close()
+    {
+        if (_savedAny) Dialog.Close(DialogResult.Ok(true)); else Dialog.Cancel();
+    }
+}

@@ -1,0 +1,111 @@
+@page "/school/profile"
+@attribute [Authorize(Policy = Permissions.School.View)]
+@inject SchoolProfileService Profile
+@inject FluentValidation.IValidator<SchoolProfileModel> Validator
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="School profile" Subtitle="Shown on the top bar and on every printed voucher, receipt and certificate." Icon="@Icons.Material.Outlined.Apartment" />
+
+@if (_model is null)
+{
+    <MudProgressLinear Indeterminate />
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-5">
+                <MudForm @ref="_form" Model="_model" Validation="@Validator.ForMud()" ReadOnly="!_canEdit">
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12"><MudTextField @bind-Value="_model.Name" For="() => _model.Name" Label="School name" Variant="Variant.Outlined" Required /></MudItem>
+                        <MudItem xs="12"><MudTextField @bind-Value="_model.Address" For="() => _model.Address" Label="Address" Variant="Variant.Outlined" Lines="2" /></MudItem>
+                        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.Phone" For="() => _model.Phone" Label="Phone" Variant="Variant.Outlined" /></MudItem>
+                        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.Email" For="() => _model.Email" Label="Email" Variant="Variant.Outlined" /></MudItem>
+                        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.PrincipalName" For="() => _model.PrincipalName" Label="Principal name" Variant="Variant.Outlined" /></MudItem>
+                        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_model.RegistrationNo" For="() => _model.RegistrationNo" Label="Registration no." Variant="Variant.Outlined" /></MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudTextField @bind-Value="_model.AdmissionNoPrefix" For="() => _model.AdmissionNoPrefix" Label="Admission no. prefix" Variant="Variant.Outlined"
+                                          HelperText="@($"New admissions get numbers like {_model.AdmissionNoPrefix}0001")" />
+                        </MudItem>
+                    </MudGrid>
+                </MudForm>
+                @if (_canEdit)
+                {
+                    <div class="d-flex justify-end mt-4">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="_busy">Save changes</MudButton>
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-5 d-flex flex-column align-center gap-3">
+                <MudText Typo="Typo.subtitle1"><b>School logo</b></MudText>
+                @if (_model.LogoPath is not null)
+                {
+                    <img src="/files/logo?v=@_logoVersion" class="logo-preview" alt="School logo" />
+                }
+                else
+                {
+                    <div class="logo-preview d-flex align-center justify-center"><MudIcon Icon="@Icons.Material.Outlined.Image" Size="Size.Large" /></div>
+                }
+                @if (_canEdit)
+                {
+                    <MudFileUpload T="IBrowserFile" Accept=".png,.jpg,.jpeg" FilesChanged="UploadAsync" MaxFileSize="SchoolProfileService.MaxLogoBytes">
+                        <CustomContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="@context.OpenFilePickerAsync">Upload logo</MudButton>
+                        </CustomContent>
+                    </MudFileUpload>
+                    @if (_model.LogoPath is not null)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="RemoveLogoAsync">Remove logo</MudButton>
+                    }
+                    <MudText Typo="Typo.caption" Class="muted">PNG or JPG, up to 2 MB. A square logo prints best.</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private SchoolProfileModel? _model;
+    private MudForm _form = default!;
+    private bool _busy, _canEdit;
+    private int _logoVersion = Environment.TickCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.School.Manage);
+        _model = await Profile.GetAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        _busy = true;
+        await Ui.RunAsync(() => Profile.SaveAsync(_model!), "School profile saved.");
+        _busy = false;
+    }
+
+    private async Task UploadAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        if (file.Size > SchoolProfileService.MaxLogoBytes) { Ui.Warn("The logo must be smaller than 2 MB."); return; }
+        var path = await Ui.RunAsync(async () =>
+        {
+            await using var stream = file.OpenReadStream(SchoolProfileService.MaxLogoBytes);
+            return await Profile.SaveLogoAsync(stream, file.Name);
+        }, "Logo uploaded.");
+        if (path is not null)
+        {
+            _model!.LogoPath = path;
+            _logoVersion++;
+        }
+    }
+
+    private async Task RemoveLogoAsync()
+    {
+        if (await Ui.RunAsync(() => Profile.RemoveLogoAsync(), "Logo removed.")) _model!.LogoPath = null;
+    }
+}

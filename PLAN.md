@@ -26,13 +26,13 @@ Read `CLAUDE.md` first for stack and conventions.
 
 Entities: `School`, `AcademicSession`, `Class`, `Section`, `Subject`, `ClassSubject`, `TeacherAssignment`.
 
-- [ ] **School profile:** name, logo upload (stored on disk under `data/uploads`), address, phone, email, principal name, registration no.
-- [ ] **Academic sessions:** name (e.g. "2026-27"), start and end dates, `IsActive`. Exactly one session can be active.
-- [ ] **Classes:** name (Playgroup, Nursery, Prep, 1–10, or custom), `DisplayOrder` (used for promotion order).
-- [ ] **Sections:** per class (A, B, …), capacity, class teacher (Staff, linked in Phase 6; nullable for now).
-- [ ] **Subjects:** name, code. Map subjects to classes.
-- [ ] **Teacher assignments:** teacher ↔ section ↔ subject, per session.
-- [ ] CRUD pages for all of the above, with validation.
+- [x] **School profile:** name, logo upload (stored on disk under `data/uploads`), address, phone, email, principal name, registration no.
+- [x] **Academic sessions:** name (e.g. "2026-27"), start and end dates, `IsActive`. Exactly one session can be active.
+- [x] **Classes:** name (Playgroup, Nursery, Prep, 1–10, or custom), `DisplayOrder` (used for promotion order).
+- [x] **Sections:** per class (A, B, …), capacity, class teacher (Staff, linked in Phase 6; nullable for now).
+- [x] **Subjects:** name, code. Map subjects to classes.
+- [x] **Teacher assignments:** teacher ↔ section ↔ subject, per session.
+- [x] CRUD pages for all of the above, with validation.
 
 **Done when:** an admin can fully configure a school from scratch through the UI.
 

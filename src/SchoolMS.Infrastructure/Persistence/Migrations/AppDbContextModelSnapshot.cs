@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218084835_InitialCreate";
+    public override string LastMigrationId => "20261218090350_AddSchoolSetup";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -165,6 +165,389 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_user_tokens");
 
                 b.ToTable("user_tokens");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.AcademicSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<DateOnly>("EndDate")
+                    .HasColumnType("date")
+                    .HasColumnName("end_date");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_active");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateOnly>("StartDate")
+                    .HasColumnType("date")
+                    .HasColumnName("start_date");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_academic_sessions");
+
+                b.HasIndex("SchoolId")
+                    .IsUnique()
+                    .HasDatabaseName("ux_academic_sessions_one_active")
+                    .HasFilter("is_active = true AND is_deleted = false");
+
+                b.HasIndex("SchoolId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_academic_sessions_school_id_name")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("academic_sessions");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.ClassSubject", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ClassId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("class_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("subject_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_class_subjects");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_class_subjects_school_id");
+
+                b.HasIndex("SubjectId")
+                    .HasDatabaseName("ix_class_subjects_subject_id");
+
+                b.HasIndex("ClassId", "SubjectId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_class_subjects_class_id_subject_id")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("class_subjects");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.SchoolClass", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<int>("DisplayOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("display_order");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_classes");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_classes_school_id");
+
+                b.HasIndex("SchoolId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_classes_school_id_name")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("classes");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.Section", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("Capacity")
+                    .HasColumnType("integer")
+                    .HasColumnName("capacity");
+
+                b.Property<Guid>("ClassId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("class_id");
+
+                b.Property<Guid?>("ClassTeacherId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("class_teacher_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_sections");
+
+                b.HasIndex("ClassTeacherId")
+                    .HasDatabaseName("ix_sections_class_teacher_id");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_sections_school_id");
+
+                b.HasIndex("ClassId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_sections_class_id_name")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("sections");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.Subject", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Code")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("code");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_subjects");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_subjects_school_id");
+
+                b.HasIndex("SchoolId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_subjects_school_id_name")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("subjects");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.TeacherAssignment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<Guid>("SectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("section_id");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("StaffId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("staff_id");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("subject_id");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.HasKey("Id")
+                    .HasName("pk_teacher_assignments");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_teacher_assignments_school_id");
+
+                b.HasIndex("SectionId")
+                    .HasDatabaseName("ix_teacher_assignments_section_id");
+
+                b.HasIndex("StaffId")
+                    .HasDatabaseName("ix_teacher_assignments_staff_id");
+
+                b.HasIndex("SubjectId")
+                    .HasDatabaseName("ix_teacher_assignments_subject_id");
+
+                b.HasIndex("SessionId", "StaffId")
+                    .HasDatabaseName("ix_teacher_assignments_session_id_staff_id");
+
+                b.HasIndex("SessionId", "SectionId", "SubjectId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_teacher_assignments_session_id_section_id_subject_id")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("teacher_assignments");
             });
 
         modelBuilder.Entity("SchoolMS.Domain.Auditing.AuditLog", b =>
@@ -334,6 +717,120 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_schools_school_id");
 
                 b.ToTable("schools");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Staffing.Staff", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Address")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("address");
+
+                b.Property<decimal>("BasicSalary")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("basic_salary");
+
+                b.Property<string>("Cnic")
+                    .HasMaxLength(15)
+                    .HasColumnType("character varying(15)")
+                    .HasColumnName("cnic");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("Designation")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("designation");
+
+                b.Property<string>("EmployeeNo")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("employee_no");
+
+                b.Property<string>("FatherName")
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)")
+                    .HasColumnName("father_name");
+
+                b.Property<string>("FullName")
+                    .IsRequired()
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)")
+                    .HasColumnName("full_name");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_deleted");
+
+                b.Property<bool>("IsTeacher")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_teacher");
+
+                b.Property<DateOnly>("JoinDate")
+                    .HasColumnType("date")
+                    .HasColumnName("join_date");
+
+                b.Property<string>("Mobile")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("mobile");
+
+                b.Property<string>("Qualification")
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)")
+                    .HasColumnName("qualification");
+
+                b.Property<Guid>("SchoolId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("school_id");
+
+                b.Property<int>("Status")
+                    .HasColumnType("integer")
+                    .HasColumnName("status");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("UpdatedBy")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("updated_by");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_staff");
+
+                b.HasIndex("SchoolId")
+                    .HasDatabaseName("ix_staff_school_id");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_staff_user_id");
+
+                b.HasIndex("SchoolId", "EmployeeNo")
+                    .IsUnique()
+                    .HasDatabaseName("ix_staff_school_id_employee_no")
+                    .HasFilter("is_deleted = false");
+
+                b.ToTable("staff");
             });
 
         modelBuilder.Entity("SchoolMS.Infrastructure.Identity.ApplicationRole", b =>
@@ -534,6 +1031,92 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_user_tokens_users_user_id");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.ClassSubject", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Academics.SchoolClass", "Class")
+                    .WithMany("Subjects")
+                    .HasForeignKey("ClassId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_class_subjects_classes_class_id");
+
+                b.HasOne("SchoolMS.Domain.Academics.Subject", "Subject")
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_class_subjects_subjects_subject_id");
+
+                b.Navigation("Class");
+
+                b.Navigation("Subject");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.Section", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Academics.SchoolClass", "Class")
+                    .WithMany("Sections")
+                    .HasForeignKey("ClassId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_sections_classes_class_id");
+
+                b.HasOne("SchoolMS.Domain.Staffing.Staff", "ClassTeacher")
+                    .WithMany()
+                    .HasForeignKey("ClassTeacherId")
+                    .HasConstraintName("fk_sections_staff_class_teacher_id");
+
+                b.Navigation("Class");
+
+                b.Navigation("ClassTeacher");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.TeacherAssignment", b =>
+            {
+                b.HasOne("SchoolMS.Domain.Academics.Section", "Section")
+                    .WithMany()
+                    .HasForeignKey("SectionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_teacher_assignments_sections_section_id");
+
+                b.HasOne("SchoolMS.Domain.Academics.AcademicSession", "Session")
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_teacher_assignments_academic_sessions_session_id");
+
+                b.HasOne("SchoolMS.Domain.Staffing.Staff", "Staff")
+                    .WithMany()
+                    .HasForeignKey("StaffId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_teacher_assignments_staff_staff_id");
+
+                b.HasOne("SchoolMS.Domain.Academics.Subject", "Subject")
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_teacher_assignments_subjects_subject_id");
+
+                b.Navigation("Section");
+
+                b.Navigation("Session");
+
+                b.Navigation("Staff");
+
+                b.Navigation("Subject");
+            });
+
+        modelBuilder.Entity("SchoolMS.Domain.Academics.SchoolClass", b =>
+            {
+                b.Navigation("Sections");
+
+                b.Navigation("Subjects");
             });
 #pragma warning restore 612, 618
     }

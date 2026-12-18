@@ -1,0 +1,24 @@
+@inject ClassService ClassSvc
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="Model.Name" Label="Class name" Placeholder="e.g. Class 6 or O-Level 1" Variant="Variant.Outlined" Required AutoFocus
+                      OnKeyDown="@(async e => { if (e.Key == "Enter") await SaveAsync(); })" Immediate />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@string.IsNullOrWhiteSpace(Model.Name)">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public ClassModel Model { get; set; } = default!;
+
+    private async Task SaveAsync()
+    {
+        var id = await Ui.RunAsync(() => ClassSvc.SaveClassAsync(Model), "Class saved.");
+        if (id != default) { Model.Id = id; Dialog.Close(DialogResult.Ok(true)); }
+    }
+}

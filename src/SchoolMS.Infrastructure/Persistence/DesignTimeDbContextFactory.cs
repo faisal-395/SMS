@@ -29,6 +29,7 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<A
         public Guid? UserId => null;
         public string UserName => "design-time";
         public bool IsAuthenticated => false;
+        public Guid? StaffId => null;
         public bool IsInRole(string role) => false;
         public bool HasPermission(string permission) => false;
     }

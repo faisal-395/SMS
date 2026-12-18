@@ -1,0 +1,37 @@
+@inject StaffService StaffSvc
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Create a login for <b>@Staff.FullName</b>.</MudText>
+        <MudTextField @bind-Value="_userName" Label="User name" Variant="Variant.Outlined" Class="mb-3" Required />
+        <MudTextField @bind-Value="_password" Label="Password" Variant="Variant.Outlined" Class="mb-3" HelperText="At least 8 characters" Required />
+        <MudSelect T="string" @bind-Value="_role" Label="Role" Variant="Variant.Outlined">
+            @foreach (var r in Roles.Assignable) { <MudSelectItem Value="r">@r</MudSelectItem> }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_password.Length < 8 || string.IsNullOrWhiteSpace(_userName))">Create login</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public StaffRow Staff { get; set; } = default!;
+    private string _userName = "", _password = "", _role = Roles.Teacher;
+
+    protected override void OnInitialized()
+    {
+        // Suggest "firstname.lastname".
+        _userName = string.Join('.', Staff.FullName.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2))
+            .Replace("mr.", "").Replace("mrs.", "").Replace("ms.", "").Trim('.');
+        if (!Staff.IsTeacher) _role = Roles.Accountant;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => StaffSvc.CreateLoginAsync(Staff.Id, _userName, _password, _role), "Login created."))
+            Dialog.Close(DialogResult.Ok(true));
+    }
+}

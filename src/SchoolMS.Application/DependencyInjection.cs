@@ -13,6 +13,14 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<SetupService>();
         services.AddScoped<Auditing.AuditLogService>();
+        services.AddScoped<Academics.AccessScope>();
+        services.AddScoped<Academics.SchoolProfileService>();
+        services.AddScoped<Academics.SessionService>();
+        services.AddScoped<Academics.ClassService>();
+        services.AddScoped<Academics.SubjectService>();
+        services.AddScoped<Academics.TeacherAssignmentService>();
+        services.AddScoped<Academics.LookupService>();
+        services.AddScoped<Staffing.StaffService>();
         return services;
     }
 }

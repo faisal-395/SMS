@@ -17,6 +17,7 @@ public sealed class CurrentUser : ICurrentUser
     public Guid? UserId => Guid.TryParse(Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     public string UserName => Principal.Identity?.IsAuthenticated == true ? Principal.Identity.Name ?? "unknown" : "system";
     public bool IsAuthenticated => Principal.Identity?.IsAuthenticated == true;
+    public Guid? StaffId => Guid.TryParse(Principal.FindFirstValue(AppClaimsPrincipalFactory.StaffIdClaim), out var id) ? id : null;
     public bool IsInRole(string role) => Principal.IsInRole(role);
     public bool HasPermission(string permission) => Principal.HasClaim(Permissions.ClaimType, permission);
 }

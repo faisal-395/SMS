@@ -1,0 +1,128 @@
+@page "/school/teacher-assignments"
+@attribute [Authorize(Policy = Permissions.School.View)]
+@inject TeacherAssignmentService Assignments
+@inject SessionService Sessions
+@inject LookupService Lookups
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="Teacher assignments" Subtitle="Who teaches which subject in which section. Teachers only see their assigned sections and subjects." Icon="@Icons.Material.Outlined.AssignmentInd">
+    @if (_canEdit && _sessionId != Guid.Empty)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="CopyAsync">Copy from another session</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">Assign teacher</MudButton>
+    }
+</PageHeader>
+
+<MudPaper Class="pa-3 mb-3 d-flex gap-3 flex-wrap align-center">
+    <MudSelect T="Guid" Label="Session" Value="_sessionId" ValueChanged="OnSessionChanged" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px">
+        @foreach (var s in _sessions) { <MudSelectItem Value="s.Id">@s.Name</MudSelectItem> }
+    </MudSelect>
+    <MudSelect T="Guid?" Label="Teacher" @bind-Value="_teacherFilter" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable Style="max-width:260px">
+        @foreach (var t in _teachers) { <MudSelectItem T="Guid?" Value="t.Id">@t.Name</MudSelectItem> }
+    </MudSelect>
+    <MudToggleGroup T="string" @bind-Value="_view" Color="Color.Primary" Size="Size.Small" Outlined>
+        <MudToggleItem Value="@("list")" Text="List" />
+        <MudToggleItem Value="@("teacher")" Text="By teacher" />
+    </MudToggleGroup>
+</MudPaper>
+
+@if (_sessions.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Create an academic session first.</MudAlert>
+}
+else if (_view == "teacher")
+{
+    <MudGrid>
+        @foreach (var g in Filtered.GroupBy(r => r.TeacherName).OrderBy(g => g.Key))
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Class="pa-4">
+                    <MudText Typo="Typo.subtitle1"><b>@g.Key</b></MudText>
+                    <MudText Typo="Typo.caption" Class="muted">@g.Count() periods · @g.Select(x => x.SectionId).Distinct().Count() sections</MudText>
+                    <div class="mt-2 d-flex flex-wrap gap-1">
+                        @foreach (var a in g) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@a.SectionLabel · @a.SubjectName</MudChip> }
+                    </div>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+else
+{
+    <MudDataGrid T="TeacherAssignmentRow" Items="Filtered" Loading="_loading" Dense Hover Elevation="1" Groupable="false">
+        <Columns>
+            <PropertyColumn Property="x => x.SectionLabel" Title="Class / section" />
+            <PropertyColumn Property="x => x.SubjectName" Title="Subject" />
+            <PropertyColumn Property="x => x.TeacherName" Title="Teacher" />
+            <TemplateColumn CellClass="text-right" Sortable="false">
+                <CellTemplate>
+                    @if (_canEdit)
+                    {
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(context.Item))" />
+                        <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.Delete" OnClick="@(() => DeleteAsync(context.Item))" />
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <NoRecordsContent><MudText Class="muted">No assignments for this session yet.</MudText></NoRecordsContent>
+    </MudDataGrid>
+}
+
+@code {
+    private IReadOnlyList<LookupItem> _sessions = [];
+    private IReadOnlyList<LookupItem> _teachers = [];
+    private IReadOnlyList<TeacherAssignmentRow> _rows = [];
+    private Guid _sessionId;
+    private Guid? _teacherFilter;
+    private string _view = "list";
+    private bool _loading, _canEdit;
+
+    private IEnumerable<TeacherAssignmentRow> Filtered => _teacherFilter is { } t ? _rows.Where(r => r.StaffId == t) : _rows;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.School.Manage);
+        _sessions = await Lookups.SessionsAsync();
+        _teachers = await Lookups.TeachersAsync();
+        _sessionId = (await Sessions.GetActiveAsync())?.Id ?? _sessions.FirstOrDefault()?.Id ?? Guid.Empty;
+        await LoadAsync();
+    }
+
+    private async Task OnSessionChanged(Guid id) { _sessionId = id; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        if (_sessionId == Guid.Empty) return;
+        _loading = true;
+        _rows = await Assignments.ListAsync(_sessionId);
+        _loading = false;
+    }
+
+    private async Task EditAsync(TeacherAssignmentRow? row)
+    {
+        var model = row is null
+            ? new TeacherAssignmentModel { SessionId = _sessionId, StaffId = _teacherFilter ?? Guid.Empty }
+            : new TeacherAssignmentModel { Id = row.Id, SessionId = row.SessionId, StaffId = row.StaffId, SectionId = row.SectionId, SubjectId = row.SubjectId };
+        if (await Dialogs.OpenAsync<TeacherAssignmentDialog>(row is null ? "Assign teacher" : "Edit assignment", new() { { d => d.Model, model } }))
+            await LoadAsync();
+    }
+
+    private async Task DeleteAsync(TeacherAssignmentRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Remove assignment", $"Remove {row.TeacherName} from {row.SubjectName} in {row.SectionLabel}?", "Remove")) return;
+        if (await Ui.RunAsync(() => Assignments.DeleteAsync(row.Id), "Assignment removed.")) await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        var others = _sessions.Where(s => s.Id != _sessionId).ToList();
+        if (others.Count == 0) { Ui.Info("There is no other session to copy from."); return; }
+        var from = others[0];
+        if (!await Dialogs.ConfirmAsync("Copy assignments", $"Copy all teacher assignments from {from.Name} into this session? Existing ones are kept.", "Copy")) return;
+        var added = await Ui.RunAsync(() => Assignments.CopyAsync(from.Id, _sessionId));
+        Ui.Success($"{added} assignments copied.");
+        await LoadAsync();
+    }
+}

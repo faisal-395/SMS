@@ -1,0 +1,214 @@
+@page "/school/classes"
+@attribute [Authorize(Policy = Permissions.School.View)]
+@inject ClassService ClassSvc
+@inject LookupService Lookups
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="Classes & sections" Subtitle="The order of classes is the promotion order (Playgroup → Class 10)." Icon="@Icons.Material.Outlined.Class">
+    @if (_canEdit)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddStandardAsync">Add Playgroup – Class 10</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditClassAsync(null))">Add class</MudButton>
+    }
+</PageHeader>
+
+@if (_classes is null)
+{
+    <MudProgressLinear Indeterminate />
+}
+else if (_classes.Count == 0)
+{
+    <MudPaper><EmptyState Icon="@Icons.Material.Outlined.Class" Title="No classes yet" Text="Add the standard classes in one click, or create your own.">
+        @if (_canEdit) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddStandardAsync">Add Playgroup – Class 10</MudButton> }
+    </EmptyState></MudPaper>
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="master-list">
+                <MudList T="ClassRow" Dense>
+                    @for (var i = 0; i < _classes.Count; i++)
+                    {
+                        var c = _classes[i];
+                        var first = i == 0; var last = i == _classes.Count - 1;
+                        <MudListItem T="ClassRow" OnClick="@(() => SelectAsync(c))" Class="@(c.Id == _selected?.Id ? "selected" : "")">
+                            <div class="d-flex align-center">
+                                <div class="flex-grow-1">
+                                    <MudText><b>@c.Name</b></MudText>
+                                    <MudText Typo="Typo.caption" Class="muted">@c.Sections.Count section(s) · @c.SubjectCount subject(s)</MudText>
+                                </div>
+                                @if (_canEdit)
+                                {
+                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.ArrowUpward" Disabled="first" OnClick="@(() => MoveAsync(c, true))" title="Move up" />
+                                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.ArrowDownward" Disabled="last" OnClick="@(() => MoveAsync(c, false))" title="Move down" />
+                                }
+                            </div>
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            @if (_selected is null)
+            {
+                <MudPaper Class="pa-6"><MudText Class="muted">Select a class on the left.</MudText></MudPaper>
+            }
+            else
+            {
+                <MudPaper Class="pa-4 mb-4">
+                    <div class="d-flex align-center mb-2">
+                        <MudText Typo="Typo.h6" Class="flex-grow-1">@_selected.Name</MudText>
+                        @if (_canEdit)
+                        {
+                            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditClassAsync(_selected))">Rename</MudButton>
+                            <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" OnClick="DeleteClassAsync">Delete</MudButton>
+                        }
+                    </div>
+                    <div class="d-flex align-center mt-2 mb-1">
+                        <MudText Typo="Typo.subtitle2" Class="flex-grow-1">Sections</MudText>
+                        @if (_canEdit) { <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditSectionAsync(null))">Add section</MudButton> }
+                    </div>
+                    <MudSimpleTable Dense Hover Elevation="0" Bordered>
+                        <thead><tr><th>Section</th><th>Capacity</th><th>Class teacher</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var s in _selected.Sections)
+                            {
+                                <tr>
+                                    <td><b>@s.Name</b></td>
+                                    <td>@s.Capacity</td>
+                                    <td>@(s.ClassTeacherName ?? "—")</td>
+                                    <td class="text-right">
+                                        @if (_canEdit)
+                                        {
+                                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditSectionAsync(s))" />
+                                            <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.Delete" OnClick="@(() => DeleteSectionAsync(s))" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @if (_selected.Sections.Count == 0)
+                            {
+                                <tr><td colspan="4" class="muted">No sections. Add section A to start admitting students.</td></tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+
+                <MudPaper Class="pa-4">
+                    <div class="d-flex align-center mb-2">
+                        <MudText Typo="Typo.subtitle2" Class="flex-grow-1">Subjects taught in @_selected.Name</MudText>
+                        @if (_canEdit && _subjectsDirty)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSubjectsAsync">Save subjects</MudButton>
+                        }
+                    </div>
+                    @if (_allSubjects.Count == 0)
+                    {
+                        <MudText Class="muted">No subjects yet. <MudLink Href="/school/subjects">Add subjects</MudLink> first.</MudText>
+                    }
+                    else
+                    {
+                        <MudChipSet T="Guid" SelectionMode="SelectionMode.MultiSelection" SelectedValues="_classSubjects" SelectedValuesChanged="OnSubjectsChanged" ReadOnly="!_canEdit" CheckMark>
+                            @foreach (var sub in _allSubjects)
+                            {
+                                <MudChip T="Guid" Value="sub.Id" Variant="Variant.Outlined" Color="Color.Primary">@sub.Name</MudChip>
+                            }
+                        </MudChipSet>
+                    }
+                </MudPaper>
+            }
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private List<ClassRow>? _classes;
+    private ClassRow? _selected;
+    private IReadOnlyList<LookupItem> _allSubjects = [];
+    private IReadOnlyCollection<Guid> _classSubjects = [];
+    private bool _canEdit, _subjectsDirty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.School.Manage);
+        _allSubjects = await Lookups.SubjectsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync(Guid? keep = null)
+    {
+        _classes = (await ClassSvc.ListAsync()).ToList();
+        var id = keep ?? _selected?.Id;
+        var next = _classes.FirstOrDefault(c => c.Id == id) ?? _classes.FirstOrDefault();
+        await SelectAsync(next);
+    }
+
+    private async Task SelectAsync(ClassRow? row)
+    {
+        _selected = row;
+        _subjectsDirty = false;
+        _classSubjects = row is null ? [] : (await ClassSvc.GetSubjectIdsAsync(row.Id)).ToList();
+    }
+
+    private void OnSubjectsChanged(IReadOnlyCollection<Guid>? values)
+    {
+        _classSubjects = values ?? [];
+        _subjectsDirty = true;
+    }
+
+    private async Task SaveSubjectsAsync()
+    {
+        if (_selected is null) return;
+        if (await Ui.RunAsync(() => ClassSvc.SetSubjectsAsync(_selected.Id, _classSubjects), "Subjects saved.")) await LoadAsync();
+    }
+
+    private async Task AddStandardAsync()
+    {
+        var added = await Ui.RunAsync(() => ClassSvc.AddStandardClassesAsync());
+        Ui.Success(added == 0 ? "All standard classes already exist." : $"{added} classes added, each with section A.");
+        await LoadAsync();
+    }
+
+    private async Task MoveAsync(ClassRow c, bool up)
+    {
+        if (await Ui.RunAsync(() => ClassSvc.MoveAsync(c.Id, up))) await LoadAsync(c.Id);
+    }
+
+    private async Task EditClassAsync(ClassRow? row)
+    {
+        var model = new ClassModel { Id = row?.Id, Name = row?.Name ?? "" };
+        if (await Dialogs.OpenAsync<ClassDialog>(row is null ? "Add class" : "Rename class", new() { { d => d.Model, model } }))
+            await LoadAsync(model.Id);
+    }
+
+    private async Task DeleteClassAsync()
+    {
+        if (_selected is null || !await Dialogs.ConfirmAsync("Delete class", $"Delete {_selected.Name}?", "Delete")) return;
+        if (await Ui.RunAsync(() => ClassSvc.DeleteClassAsync(_selected.Id), "Class deleted.")) { _selected = null; await LoadAsync(); }
+    }
+
+    private async Task EditSectionAsync(SectionRow? row)
+    {
+        var model = row is null
+            ? new SectionModel { ClassId = _selected!.Id, Name = NextSectionName() }
+            : new SectionModel { Id = row.Id, ClassId = row.ClassId, Name = row.Name, Capacity = row.Capacity, ClassTeacherId = row.ClassTeacherId };
+        if (await Dialogs.OpenAsync<SectionDialog>(row is null ? $"Add section to {_selected!.Name}" : "Edit section", new() { { d => d.Model, model } }))
+            await LoadAsync();
+    }
+
+    private string NextSectionName()
+    {
+        var used = _selected!.Sections.Select(s => s.Name).ToHashSet();
+        for (var c = 'A'; c <= 'Z'; c++) if (!used.Contains(c.ToString())) return c.ToString();
+        return "";
+    }
+
+    private async Task DeleteSectionAsync(SectionRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete section", $"Delete section {row.Name}?", "Delete")) return;
+        if (await Ui.RunAsync(() => ClassSvc.DeleteSectionAsync(row.Id), "Section deleted.")) await LoadAsync();
+    }
+}

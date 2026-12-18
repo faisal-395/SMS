@@ -20,8 +20,8 @@ public partial class AppDbContext(
     IClock clock)
     : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>(options), IAppDbContext
 {
-    public const string TenantFilter = "Tenant";
-    public const string SoftDeleteFilter = "SoftDelete";
+    public const string TenantFilter = Application.Common.QueryFilters.Tenant;
+    public const string SoftDeleteFilter = Application.Common.QueryFilters.SoftDelete;
 
     /// <summary>Read by the global query filter; EF parameterises it per context instance.</summary>
     public Guid CurrentSchoolId => currentSchool.SchoolId;
@@ -58,6 +58,13 @@ public partial class AppDbContext(
 
         foreach (var entityType in builder.Model.GetEntityTypes())
         {
+            // Never cascade: rows are soft-deleted and history must stay intact.
+            foreach (var fk in entityType.GetForeignKeys().Where(fk => !fk.IsOwnership && fk.DeleteBehavior == DeleteBehavior.Cascade
+                         && typeof(BaseEntity).IsAssignableFrom(fk.DeclaringEntityType.ClrType)))
+            {
+                fk.DeleteBehavior = DeleteBehavior.Restrict;
+            }
+
             var clr = entityType.ClrType;
             if (!typeof(BaseEntity).IsAssignableFrom(clr) || entityType.BaseType is not null) continue;
 

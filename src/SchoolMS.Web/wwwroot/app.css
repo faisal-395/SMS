@@ -59,3 +59,6 @@ html, body { font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-seri
 }
 .muted { color: var(--mud-palette-text-secondary) !important; }
 h1:focus, h1:focus-visible { outline: none; }
+.empty-state { text-align: center; padding: 48px 16px; }
+.master-list .mud-list-item.selected { background: rgba(30,95,168,.1); border-left: 3px solid var(--mud-palette-primary); }
+.logo-preview { width: 120px; height: 120px; object-fit: contain; border: 1px dashed #cbd5e1; border-radius: 12px; background: #fff; padding: 6px; }

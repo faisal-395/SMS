@@ -1,0 +1,94 @@
+@page "/school/sessions"
+@attribute [Authorize(Policy = Permissions.School.View)]
+@inject SessionService Sessions
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="Academic sessions" Subtitle="One session is active at a time. Attendance, fees and exams use the active session." Icon="@Icons.Material.Outlined.DateRange">
+    @if (_canEdit)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">New session</MudButton>
+    }
+</PageHeader>
+
+@if (_rows is null)
+{
+    <MudProgressLinear Indeterminate />
+}
+else if (_rows.Count == 0)
+{
+    <MudPaper><EmptyState Icon="@Icons.Material.Outlined.DateRange" Title="No sessions yet" Text="Create your first academic session, e.g. 2026-27.">
+        @if (_canEdit) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => EditAsync(null))">Create session</MudButton> }
+    </EmptyState></MudPaper>
+}
+else
+{
+    <MudGrid>
+        @foreach (var s in _rows)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="@(s.IsActive ? 4 : 1)" Style="@(s.IsActive ? "border:2px solid var(--mud-palette-success)" : "")">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">@s.Name</MudText>
+                            <MudText Typo="Typo.body2" Class="muted">@s.StartDate.ToString("dd MMM yyyy") – @s.EndDate.ToString("dd MMM yyyy")</MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            @if (s.IsActive)
+                            {
+                                <MudChip T="string" Color="Color.Success" Size="Size.Small" Icon="@Icons.Material.Filled.CheckCircle">Active</MudChip>
+                            }
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    @if (_canEdit)
+                    {
+                        <MudCardActions>
+                            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(s))">Edit</MudButton>
+                            @if (!s.IsActive)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Outlined.PlayCircle" OnClick="@(() => ActivateAsync(s))">Set active</MudButton>
+                                <MudSpacer />
+                                <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.Delete" OnClick="@(() => DeleteAsync(s))" />
+                            }
+                        </MudCardActions>
+                    }
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private IReadOnlyList<SessionRow>? _rows;
+    private bool _canEdit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.School.Manage);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _rows = await Sessions.ListAsync();
+
+    private async Task EditAsync(SessionRow? row)
+    {
+        var model = row is null
+            ? await Sessions.SuggestNextAsync()
+            : new SessionModel { Id = row.Id, Name = row.Name, StartDate = row.StartDate, EndDate = row.EndDate, IsActive = row.IsActive };
+        if (await Dialogs.OpenAsync<SessionDialog>(row is null ? "New session" : "Edit session", new() { { d => d.Model, model } }))
+            await LoadAsync();
+    }
+
+    private async Task ActivateAsync(SessionRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Change active session", $"Make {row.Name} the active session? Daily work (attendance, fees, exams) will switch to it.", "Set active")) return;
+        if (await Ui.RunAsync(() => Sessions.SetActiveAsync(row.Id), $"{row.Name} is now active.")) await LoadAsync();
+    }
+
+    private async Task DeleteAsync(SessionRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete session", $"Delete session {row.Name}?", "Delete")) return;
+        if (await Ui.RunAsync(() => Sessions.DeleteAsync(row.Id), "Session deleted.")) await LoadAsync();
+    }
+}

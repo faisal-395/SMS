@@ -1,0 +1,36 @@
+@inject ClassService ClassSvc
+@inject LookupService Lookups
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <div class="d-flex gap-3 mb-3">
+            <MudTextField @bind-Value="Model.Name" Label="Section" Placeholder="A" Variant="Variant.Outlined" Required AutoFocus Class="flex-1" />
+            <MudNumericField @bind-Value="Model.Capacity" Label="Capacity" Variant="Variant.Outlined" Min="1" Max="500" Class="flex-1" />
+        </div>
+        <MudSelect T="Guid?" @bind-Value="Model.ClassTeacherId" Label="Class teacher (optional)" Variant="Variant.Outlined" Clearable>
+            @foreach (var t in _teachers) { <MudSelectItem T="Guid?" Value="@t.Id">@t.Name</MudSelectItem> }
+        </MudSelect>
+        @if (_teachers.Count == 0)
+        {
+            <MudText Typo="Typo.caption" Class="muted">Add teachers on the Staff page to choose a class teacher.</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@string.IsNullOrWhiteSpace(Model.Name)">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public SectionModel Model { get; set; } = default!;
+    private IReadOnlyList<LookupItem> _teachers = [];
+
+    protected override async Task OnInitializedAsync() => _teachers = await Lookups.TeachersAsync();
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => ClassSvc.SaveSectionAsync(Model), "Section saved.") != default) Dialog.Close(DialogResult.Ok(true));
+    }
+}

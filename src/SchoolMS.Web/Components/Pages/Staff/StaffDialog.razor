@@ -1,0 +1,59 @@
+@inject StaffService StaffSvc
+@inject FluentValidation.IValidator<StaffModel> Validator
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="@Validator.ForMud()">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="4"><MudTextField @bind-Value="Model.EmployeeNo" For="() => Model.EmployeeNo" Label="Employee no." Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="12" sm="8"><MudTextField @bind-Value="Model.FullName" For="() => Model.FullName" Label="Full name" Variant="Variant.Outlined" Required AutoFocus /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.FatherName" For="() => Model.FatherName" Label="Father / husband name" Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.Cnic" For="() => Model.Cnic" Label="CNIC" Placeholder="35202-1234567-1" Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.Mobile" For="() => Model.Mobile" Label="Mobile" Placeholder="0300-1234567" Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudAutocomplete T="string" @bind-Value="Model.Designation" Label="Designation" Variant="Variant.Outlined" CoerceValue SearchFunc="SearchDesignations" Required />
+                </MudItem>
+                <MudItem xs="12" sm="6"><MudTextField @bind-Value="Model.Qualification" For="() => Model.Qualification" Label="Qualification" Placeholder="M.A. English, B.Ed" Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="12" sm="6"><DateField Label="Join date" @bind-Value="Join" /></MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Model.BasicSalary" For="() => Model.BasicSalary" Label="Basic salary" Variant="Variant.Outlined" Min="0" Format="N0" Adornment="Adornment.Start" AdornmentText="Rs" HideSpinButtons />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="StaffStatus" @bind-Value="Model.Status" Label="Status" Variant="Variant.Outlined">
+                        @foreach (var s in Enum.GetValues<StaffStatus>()) { <MudSelectItem Value="s">@s</MudSelectItem> }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12"><MudTextField @bind-Value="Model.Address" Label="Address" Variant="Variant.Outlined" Lines="2" /></MudItem>
+                <MudItem xs="12"><MudSwitch T="bool" @bind-Value="Model.IsTeacher" Color="Color.Primary" Label="Teaches classes (can be assigned to sections and subjects)" /></MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public StaffModel Model { get; set; } = default!;
+    private MudForm _form = default!;
+    private bool _busy;
+    private static readonly string[] Designations = ["Teacher", "Senior Teacher", "Head Teacher", "Vice Principal", "Principal", "Accountant", "Clerk", "Librarian", "Lab Assistant", "Peon", "Guard", "Driver", "Aya"];
+
+    private DateOnly? Join { get => Model.JoinDate; set => Model.JoinDate = value ?? DateOnly.FromDateTime(DateTime.Today); }
+
+    private Task<IEnumerable<string>> SearchDesignations(string? text, CancellationToken ct) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(text) ? Designations.AsEnumerable() : Designations.Where(d => d.Contains(text, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        _busy = true;
+        var ok = await Ui.RunAsync(() => StaffSvc.SaveAsync(Model), "Staff saved.") != default;
+        _busy = false;
+        if (ok) Dialog.Close(DialogResult.Ok(true));
+    }
+}

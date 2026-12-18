@@ -1,0 +1,45 @@
+@inject SessionService Sessions
+@inject FluentValidation.IValidator<SessionModel> Validator
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form" Model="Model" Validation="@Validator.ForMud()">
+            <MudTextField @bind-Value="Model.Name" For="() => Model.Name" Label="Name" Placeholder="2026-27" Variant="Variant.Outlined" Class="mb-3" Required />
+            <div class="d-flex gap-3 mb-3">
+                <DateField Label="Start date" @bind-Value="Start" Required Class="flex-1" />
+                <DateField Label="End date" @bind-Value="End" Required Class="flex-1" />
+            </div>
+            @if (!_wasActive)
+            {
+                <MudSwitch T="bool" @bind-Value="Model.IsActive" Color="Color.Success" Label="Make this the active session" />
+            }
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public SessionModel Model { get; set; } = default!;
+    private MudForm _form = default!;
+    private bool _busy, _wasActive;
+
+    private DateOnly? Start { get => Model.StartDate == default ? null : Model.StartDate; set => Model.StartDate = value ?? default; }
+    private DateOnly? End { get => Model.EndDate == default ? null : Model.EndDate; set => Model.EndDate = value ?? default; }
+
+    protected override void OnInitialized() => _wasActive = Model.Id is not null && Model.IsActive;
+
+    private async Task SaveAsync()
+    {
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
+        _busy = true;
+        var ok = await Ui.RunAsync(() => Sessions.SaveAsync(Model), "Session saved.") != default;
+        _busy = false;
+        if (ok) Dialog.Close(DialogResult.Ok(true));
+    }
+}

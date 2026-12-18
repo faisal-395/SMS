@@ -1,0 +1,23 @@
+@inject SubjectService SubjectSvc
+@inject UiHelper Ui
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="Model.Name" Label="Subject name" Variant="Variant.Outlined" Required AutoFocus Class="mb-3" />
+        <MudTextField @bind-Value="Model.Code" Label="Code (optional)" Placeholder="ENG" Variant="Variant.Outlined" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@string.IsNullOrWhiteSpace(Model.Name)">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public SubjectModel Model { get; set; } = default!;
+
+    private async Task SaveAsync()
+    {
+        if (await Ui.RunAsync(() => SubjectSvc.SaveAsync(Model), "Subject saved.") != default) Dialog.Close(DialogResult.Ok(true));
+    }
+}

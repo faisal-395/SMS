@@ -1,0 +1,72 @@
+@page "/school/subjects"
+@attribute [Authorize(Policy = Permissions.School.View)]
+@inject SubjectService SubjectSvc
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="Subjects" Subtitle="Map subjects to classes on the Classes & sections page." Icon="@Icons.Material.Outlined.MenuBook">
+    @if (_canEdit)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddCommonAsync">Add common subjects</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => EditAsync(null))">Add subject</MudButton>
+    }
+</PageHeader>
+
+<MudDataGrid T="SubjectRow" Items="_rows" Loading="_rows is null" Dense Hover Elevation="1" QuickFilter="Filter">
+    <ToolBarContent>
+        <MudTextField @bind-Value="_search" Placeholder="Search subjects" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate Clearable />
+    </ToolBarContent>
+    <Columns>
+        <PropertyColumn Property="x => x.Name" Title="Subject" />
+        <PropertyColumn Property="x => x.Code" Title="Code" />
+        <PropertyColumn Property="x => x.ClassCount" Title="Classes" />
+        <TemplateColumn CellClass="text-right" Sortable="false">
+            <CellTemplate>
+                @if (_canEdit)
+                {
+                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(context.Item))" />
+                    <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.Delete" OnClick="@(() => DeleteAsync(context.Item))" />
+                }
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent><MudText Class="muted">No subjects yet. Click "Add common subjects" to start quickly.</MudText></NoRecordsContent>
+</MudDataGrid>
+
+@code {
+    private IReadOnlyList<SubjectRow>? _rows;
+    private string? _search;
+    private bool _canEdit;
+
+    private Func<SubjectRow, bool> Filter => s => string.IsNullOrWhiteSpace(_search)
+        || s.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || (s.Code ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.School.Manage);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _rows = await SubjectSvc.ListAsync();
+
+    private async Task AddCommonAsync()
+    {
+        var added = await Ui.RunAsync(() => SubjectSvc.AddCommonSubjectsAsync());
+        Ui.Success(added == 0 ? "All common subjects already exist." : $"{added} subjects added.");
+        await LoadAsync();
+    }
+
+    private async Task EditAsync(SubjectRow? row)
+    {
+        var model = new SubjectModel { Id = row?.Id, Name = row?.Name ?? "", Code = row?.Code };
+        if (await Dialogs.OpenAsync<SubjectDialog>(row is null ? "Add subject" : "Edit subject", new() { { d => d.Model, model } }))
+            await LoadAsync();
+    }
+
+    private async Task DeleteAsync(SubjectRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete subject", $"Delete {row.Name}? It will also be removed from all classes.", "Delete")) return;
+        if (await Ui.RunAsync(() => SubjectSvc.DeleteAsync(row.Id), "Subject deleted.")) await LoadAsync();
+    }
+}

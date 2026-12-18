@@ -15,6 +15,7 @@ public sealed class FakeCurrentUser : ICurrentUser
     public Guid? UserId { get; set; } = Guid.CreateVersion7();
     public string UserName { get; set; } = "tester";
     public bool IsAuthenticated => true;
+    public Guid? StaffId { get; set; }
     public HashSet<string> Roles { get; } = [];
     public HashSet<string> Permissions { get; } = [];
     /// <summary>When true every permission check passes.</summary>

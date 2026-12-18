@@ -1,0 +1,100 @@
+@page "/staff"
+@attribute [Authorize(Policy = Permissions.Staff.View)]
+@inject StaffService StaffSvc
+@inject IDialogService Dialogs
+@inject UiHelper Ui
+@inject ICurrentUser User
+
+<PageHeader Title="Staff" Subtitle="Teachers and other employees." Icon="@Icons.Material.Outlined.Badge">
+    @if (_canEdit)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="@(() => EditAsync(null))">Add staff</MudButton>
+    }
+</PageHeader>
+
+<MudDataGrid T="StaffRow" Items="Filtered" Loading="_rows is null" Dense Hover Elevation="1" RowsPerPage="25">
+    <ToolBarContent>
+        <MudTextField @bind-Value="_search" Placeholder="Search by name, CNIC or mobile" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate Clearable Class="mr-4" />
+        <MudSwitch T="bool" @bind-Value="_showInactive" Label="Show former staff" Color="Color.Primary" />
+    </ToolBarContent>
+    <Columns>
+        <PropertyColumn Property="x => x.EmployeeNo" Title="Emp. no." />
+        <TemplateColumn Title="Name" SortBy="x => x.FullName">
+            <CellTemplate>
+                <div><b>@context.Item.FullName</b></div>
+                @if (context.Item.FatherName is not null) { <div class="muted" style="font-size:.8rem">s/o, d/o @context.Item.FatherName</div> }
+            </CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.Designation" Title="Designation" />
+        <PropertyColumn Property="x => x.Mobile" Title="Mobile" />
+        <TemplateColumn Title="Status" SortBy="x => x.Status">
+            <CellTemplate>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(context.Item.Status == StaffStatus.Active ? Color.Success : Color.Default)">@context.Item.Status</MudChip>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="Login" Sortable="false">
+            <CellTemplate>
+                @if (context.Item.UserId is not null)
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Color="Color.Success" Size="Size.Small" title="Has a login" />
+                }
+                else if (_canCreateLogin && context.Item.Status == StaffStatus.Active)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => CreateLoginAsync(context.Item))">Create login</MudButton>
+                }
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn CellClass="text-right" Sortable="false">
+            <CellTemplate>
+                @if (_canEdit)
+                {
+                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => EditAsync(context.Item))" />
+                    <MudIconButton Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.Delete" OnClick="@(() => DeleteAsync(context.Item))" />
+                }
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent><MudText Class="muted">No staff yet.</MudText></NoRecordsContent>
+    <PagerContent><MudDataGridPager T="StaffRow" /></PagerContent>
+</MudDataGrid>
+
+@code {
+    private IReadOnlyList<StaffRow>? _rows;
+    private string? _search;
+    private bool _showInactive, _canEdit, _canCreateLogin;
+
+    private IEnumerable<StaffRow> Filtered => (_rows ?? [])
+        .Where(s => _showInactive || s.Status is StaffStatus.Active or StaffStatus.OnLeave)
+        .Where(s => string.IsNullOrWhiteSpace(_search)
+            || s.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || (s.Cnic ?? "").Contains(_search) || (s.Mobile ?? "").Contains(_search)
+            || s.EmployeeNo.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = User.HasPermission(Permissions.Staff.Manage);
+        _canCreateLogin = User.HasPermission(Permissions.Admin.Users);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _rows = await StaffSvc.ListAsync();
+
+    private async Task EditAsync(StaffRow? row)
+    {
+        var model = row is null ? new StaffModel { EmployeeNo = await StaffSvc.NextEmployeeNoAsync() } : await StaffSvc.GetAsync(row.Id);
+        if (await Dialogs.OpenAsync<StaffDialog>(row is null ? "Add staff" : "Edit staff", new() { { d => d.Model, model } }, DialogExtensions.Medium))
+            await LoadAsync();
+    }
+
+    private async Task CreateLoginAsync(StaffRow row)
+    {
+        if (await Dialogs.OpenAsync<CreateLoginDialog>("Create login", new() { { d => d.Staff, row } }))
+            await LoadAsync();
+    }
+
+    private async Task DeleteAsync(StaffRow row)
+    {
+        if (!await Dialogs.ConfirmAsync("Delete staff", $"Delete {row.FullName}? Usually it is better to set the status to Resigned.", "Delete")) return;
+        if (await Ui.RunAsync(() => StaffSvc.DeleteAsync(row.Id), "Staff member deleted.")) await LoadAsync();
+    }
+}

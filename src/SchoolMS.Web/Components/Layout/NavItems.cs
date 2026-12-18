@@ -14,6 +14,18 @@ public static class NavItems
 
     public static IReadOnlyList<NavGroupItem> Groups { get; } =
     [
+        new("School setup", Icons.Material.Outlined.Apartment,
+        [
+            new("Profile", "/school/profile", Icons.Material.Outlined.Info, Permissions.School.View),
+            new("Sessions", "/school/sessions", Icons.Material.Outlined.DateRange, Permissions.School.View),
+            new("Classes & sections", "/school/classes", Icons.Material.Outlined.Class, Permissions.School.View),
+            new("Subjects", "/school/subjects", Icons.Material.Outlined.MenuBook, Permissions.School.View),
+            new("Teacher assignments", "/school/teacher-assignments", Icons.Material.Outlined.AssignmentInd, Permissions.School.View),
+        ]),
+        new("Staff & payroll", Icons.Material.Outlined.Badge,
+        [
+            new("Staff", "/staff", Icons.Material.Outlined.Badge, Permissions.Staff.View, Exact: true),
+        ]),
         new("Administration", Icons.Material.Outlined.AdminPanelSettings,
         [
             new("Users", "/admin/users", Icons.Material.Outlined.ManageAccounts, Permissions.Admin.Users),

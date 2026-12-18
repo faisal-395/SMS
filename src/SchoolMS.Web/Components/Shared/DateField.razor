@@ -1,0 +1,23 @@
+@* MudDatePicker works with DateTime?; the domain uses DateOnly. *@
+<MudDatePicker Label="@Label" Date="@(Value?.ToDateTime(TimeOnly.MinValue))" DateChanged="OnChanged" DateFormat="dd/MM/yyyy"
+               Variant="@Variant" Margin="@Margin" Required="@Required" Clearable="@Clearable" Disabled="@Disabled"
+               MinDate="@(Min?.ToDateTime(TimeOnly.MinValue))" MaxDate="@(Max?.ToDateTime(TimeOnly.MinValue))"
+               HelperText="@HelperText" Class="@Class" Style="@Style" Editable="true" />
+
+@code {
+    [Parameter] public DateOnly? Value { get; set; }
+    [Parameter] public EventCallback<DateOnly?> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? HelperText { get; set; }
+    [Parameter] public Variant Variant { get; set; } = Variant.Outlined;
+    [Parameter] public Margin Margin { get; set; } = Margin.None;
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Clearable { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public DateOnly? Min { get; set; }
+    [Parameter] public DateOnly? Max { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Style { get; set; }
+
+    private Task OnChanged(DateTime? value) => ValueChanged.InvokeAsync(value is { } d ? DateOnly.FromDateTime(d) : null);
+}

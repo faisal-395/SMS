@@ -57,13 +57,4 @@ public static partial class DevSeeder
         logger.LogInformation("Development data seeded. Log in as admin / {Password}", DevPassword);
     }
 
-    /// <summary>Extended by later phases (classes, students, fees…).</summary>
-    static partial void SeedModules(IServiceProvider sp, School school, List<Func<CancellationToken, Task>> steps);
-
-    private static async Task SeedModulesAsync(IServiceProvider sp, School school, CancellationToken ct)
-    {
-        var steps = new List<Func<CancellationToken, Task>>();
-        SeedModules(sp, school, steps);
-        foreach (var step in steps) await step(ct);
-    }
 }
