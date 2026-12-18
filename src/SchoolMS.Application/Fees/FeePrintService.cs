@@ -41,13 +41,15 @@ public sealed class FeePrintService(IAppDbContextFactory dbFactory, ICurrentUser
             var selectedIds = selected.Select(v => v.Id).ToHashSet();
             copies = all.GroupBy(v => (v.FamilyId, v.Month))
                 .Select(g => g.OrderBy(v => v.DateOfBirth ?? DateOnly.MaxValue).ThenBy(v => v.AdmissionNo).ToList())
-                .Where(g => selectedIds.Contains(g[0].Id))
+                // Picked vouchers: print their family. Batch (class/section) printing: only with the eldest child's batch, so no family prints twice.
+                .Where(g => request.VoucherIds is { Count: > 0 } ? g.Any(v => selectedIds.Contains(v.Id)) : selectedIds.Contains(g[0].Id))
                 .OrderBy(g => g[0].SortKey)
                 .Select(g => g.Count == 1 ? Copy(g[0], settings) : FamilyCopy(g, settings))
                 .ToList();
         }
         else copies = selected.OrderBy(v => v.SortKey).Select(v => Copy(v, settings)).ToList();
 
+        if (copies.Count == 0) throw new BusinessRuleException("No vouchers match. Generate them first.");
         var fineNote = settings.LateFineKind switch
         {
             LateFineKind.Fixed => $"Late fine {Money.Format(settings.LateFineAmount)} after the due date.",

@@ -99,7 +99,12 @@ public sealed class FeeReportService(IAppDbContextFactory dbFactory, ICurrentUse
         user.Demand(Permissions.Fees.View);
         await using var db = dbFactory.Create();
         var vouchers = await db.FeeVouchers.AsNoTracking().Where(v => v.StudentId == studentId)
-            .Select(v => new { v.VoucherNo, v.Month, v.IssueDate, Lines = v.Lines.Where(l => !l.IsDeleted).Select(l => new { l.Kind, l.Net, l.CreatedAt }).ToList() })
+            .Select(v => new { v.VoucherNo, v.Month, v.IssueDate, Lines = v.Lines.Where(l => !l.IsDeleted).Select(l => new
+            {
+                l.Kind, l.Net, l.CreatedAt,
+                // A fine is added when it is collected, so it belongs on the date of the payment that settled it.
+                PaidOn = db.PaymentAllocations.Where(a => a.VoucherLineId == l.Id).Select(a => (DateOnly?)a.Payment!.Date).Min(),
+            }).ToList() })
             .ToListAsync(ct);
         var payments = await db.PaymentAllocations.AsNoTracking().Where(a => a.VoucherLine!.Voucher!.StudentId == studentId)
             .GroupBy(a => new { a.PaymentId, a.Payment!.ReceiptNo, a.Payment.Date, a.Payment.Method, a.Payment.IsReversed, a.Payment.ReversedAt, a.Payment.ReversalReason, a.Payment.CreatedAt })
@@ -110,9 +115,11 @@ public sealed class FeeReportService(IAppDbContextFactory dbFactory, ICurrentUse
         foreach (var v in vouchers)
         {
             var fees = v.Lines.Where(l => l.Kind != VoucherLineKind.Fine).Sum(l => l.Net);
-            items.Add((v.IssueDate, v.IssueDate.ToDateTime(TimeOnly.MinValue), $"Fee voucher {FeeLabels.Month(v.Month)}", v.VoucherNo, fees, 0));
+            // A voucher counts from its issue date, or from the first of its month if it was issued later.
+            var billed = v.IssueDate < v.Month ? v.IssueDate : v.Month;
+            items.Add((billed, billed.ToDateTime(TimeOnly.MinValue), $"Fee voucher {FeeLabels.Month(v.Month)}", v.VoucherNo, fees, 0));
             foreach (var fine in v.Lines.Where(l => l.Kind == VoucherLineKind.Fine))
-                items.Add((DateOnly.FromDateTime(clock.ToLocal(fine.CreatedAt)), fine.CreatedAt, $"Late fine {FeeLabels.Month(v.Month)}", v.VoucherNo, fine.Net, 0));
+                items.Add((fine.PaidOn ?? DateOnly.FromDateTime(clock.ToLocal(fine.CreatedAt)), DateTime.MinValue, $"Late fine {FeeLabels.Month(v.Month)}", v.VoucherNo, fine.Net, 0));
         }
         foreach (var p in payments)
         {

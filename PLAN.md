@@ -64,37 +64,37 @@ Entities: `Student`, `Guardian`, `Family`, `Enrollment`, `StudentDocument`, `Wit
 Entities: `FeeHead`, `FeeStructure`, `Concession`, `FeeVoucher`, `FeeVoucherLine`, `Payment`, `FeeSettings`.
 
 ### Setup
-- [ ] **Fee heads:** Tuition, Admission, Annual, Exam, Transport, Lab, Computer, etc. Frequency: Monthly / One-time / Annual / Custom months.
-- [ ] **Fee structure:** amount per head per class per session.
-- [ ] **Concessions per student:** per head, percentage or fixed, with a reason (Sibling, Staff child, Orphan, Merit, Custom) and optional expiry.
-- [ ] **Sibling rule (configurable):** e.g. 2nd child 10% off tuition, 3rd+ 20%. Applied automatically by family.
-- [ ] **Fee settings:** voucher due day, late fine (fixed amount or per-day, with a cap), bank name, account title, account no shown on the voucher, voucher footer note.
+- [x] **Fee heads:** Tuition, Admission, Annual, Exam, Transport, Lab, Computer, etc. Frequency: Monthly / One-time / Annual / Custom months.
+- [x] **Fee structure:** amount per head per class per session.
+- [x] **Concessions per student:** per head, percentage or fixed, with a reason (Sibling, Staff child, Orphan, Merit, Custom) and optional expiry.
+- [x] **Sibling rule (configurable):** e.g. 2nd child 10% off tuition, 3rd+ 20%. Applied automatically by family.
+- [x] **Fee settings:** voucher due day, late fine (fixed amount or per-day, with a cap), bank name, account title, account no shown on the voucher, voucher footer note.
 
 ### Vouchers
-- [ ] **Bulk generate** vouchers for a month: select session and month, all or selected classes. Each voucher contains:
+- [x] **Bulk generate** vouchers for a month: select session and month, all or selected classes. Each voucher contains:
   - lines for each applicable head (after concessions)
   - **arrears** (unpaid balance from earlier vouchers)
   - **late fine** (calculated at payment time if paid after the due date)
-- [ ] Generation is **idempotent**: one voucher per student per month. Regenerating updates unpaid vouchers and never touches paid ones.
-- [ ] Voucher number format: `{YYMM}-{sequence}`, unique per school.
-- [ ] **Family voucher option:** one combined voucher for all siblings (configurable per school).
-- [ ] Manual one-off charges added to a student (fine, lost book, trip fee).
-- [ ] **Voucher PDF:** A4, 3 copies (Bank / School / Student), school logo, student, class, month, lines, arrears, total, due date, amount after due date. Bulk print by class.
+- [x] Generation is **idempotent**: one voucher per student per month. Regenerating updates unpaid vouchers and never touches paid ones.
+- [x] Voucher number format: `{YYMM}-{sequence}`, unique per school.
+- [x] **Family voucher option:** one combined voucher for all siblings (configurable per school).
+- [x] Manual one-off charges added to a student (fine, lost book, trip fee).
+- [x] **Voucher PDF:** A4, 3 copies (Bank / School / Student), school logo, student, class, month, lines, arrears, total, due date, amount after due date. Bulk print by class.
 
 ### Collection
-- [ ] **Collect fee** screen: search by voucher no, admission no or name; show outstanding amount; record a payment (cash / bank / JazzCash / Easypaisa / other, with a reference no). Partial payments are allowed.
-- [ ] Payment allocation: oldest dues first (arrears → current lines).
-- [ ] **Receipt PDF** (A4 half page; optionally an 80 mm thermal receipt).
-- [ ] **Payment reversal** (Admin/Principal only, reason required, audited). No edits or deletes.
+- [x] **Collect fee** screen: search by voucher no, admission no or name; show outstanding amount; record a payment (cash / bank / JazzCash / Easypaisa / other, with a reference no). Partial payments are allowed.
+- [x] Payment allocation: oldest dues first (arrears → current lines).
+- [x] **Receipt PDF** (A4 half page; optionally an 80 mm thermal receipt).
+- [x] **Payment reversal** (Admin/Principal only, reason required, audited). No edits or deletes.
 
 ### Reports
-- [ ] Daily collection report (by date range, by user, by payment method).
-- [ ] **Defaulters list** (by class, by months overdue, with guardian mobile) plus an export to Excel.
-- [ ] Student fee ledger (all vouchers and payments, running balance).
-- [ ] Monthly summary: billed vs collected vs outstanding, by class.
+- [x] Daily collection report (by date range, by user, by payment method).
+- [x] **Defaulters list** (by class, by months overdue, with guardian mobile) plus an export to Excel.
+- [x] Student fee ledger (all vouchers and payments, running balance).
+- [x] Monthly summary: billed vs collected vs outstanding, by class.
 
 ### Tests (required)
-- [ ] Concession math, sibling rule, arrears carry-forward, late fine with cap, partial payment allocation, idempotent regeneration, payment reversal restoring the balance.
+- [x] Concession math, sibling rule, arrears carry-forward, late fine with cap, partial payment allocation, idempotent regeneration, payment reversal restoring the balance.
 
 **Done when:** an accountant can generate a month's vouchers for the whole school, print them, collect full and partial payments, and get correct defaulter and collection reports. All fee tests pass.
 

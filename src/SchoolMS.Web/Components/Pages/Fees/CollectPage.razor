@@ -95,7 +95,7 @@
                 }
                 else
                 {
-                    <MudSimpleTable Dense Elevation="0" Hover>
+                    <MudSimpleTable Dense Elevation="0" Hover Class="nowrap-table">
                         <thead><tr><th>Month</th>@if (acc.IsFamily) { <th>Child</th> }<th>Voucher</th><th>Due date</th><th class="text-right">Amount</th><th class="text-right">Paid</th><th class="text-right">Balance</th><th class="text-right">Late fine</th></tr></thead>
                         <tbody>
                             @foreach (var v in acc.Vouchers)

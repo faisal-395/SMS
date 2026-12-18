@@ -80,3 +80,4 @@ h1:focus, h1:focus-visible { outline: none; }
 .dues-summary > div { display: flex; flex-direction: column; align-items: flex-end; }
 .dues-summary .total b { font-size: 1.5rem; color: var(--mud-palette-primary); }
 .amount-field input { font-size: 1.4rem !important; font-weight: 600; }
+.nowrap-table th, .nowrap-table td { white-space: nowrap; }
