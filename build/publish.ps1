@@ -27,5 +27,7 @@ foreach ($dll in 'SchoolMS.Domain.dll', 'SchoolMS.Application.dll', 'SchoolMS.In
 # No symbols or development settings in the shipped folder.
 Get-ChildItem $publish -Recurse -Include *.pdb | Remove-Item -Force
 Remove-Item (Join-Path $publish 'appsettings.Development.json') -ErrorAction SilentlyContinue
-if (Test-Path (Join-Path $publish 'licensegen.dll')) { throw 'The licence generator must never be in the release folder.' }
+foreach ($forbidden in 'licensegen.dll', 'SchoolMS.LicenseGen.Core.dll', 'SchoolMS License Generator.exe', 'SchoolMS License Generator.dll') {
+    if (Test-Path (Join-Path $publish $forbidden)) { throw 'The licence generator must never be in the school release folder.' }
+}
 Write-Host "Release ready in $publish"

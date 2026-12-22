@@ -177,6 +177,7 @@ Entities: `Staff`, `StaffAttendance`, `SalaryComponent`, `SalarySlip`.
 - [x] Status checks at startup and daily: Valid / ExpiringSoon (≤ 30 days → banner) / Expired / Invalid (→ read-only mode, from CLAUDE.md).
 - [x] Detect clock tampering: store the last-seen date in the DB; if the system date goes backwards significantly, treat the license as Invalid.
 - [x] LicenseGen console app: `licensegen --school "ABC School" --machine XXXX --expires 2027-12-31 --max-students 800 --key path/to/private.pem`.
+- [x] LicenseGen desktop app (`tools/SchoolMS.LicenseGen.Desktop`, added on request): issue, check and renew licences, create the signing key, record of issued licences; its own offline installer (`installer/licensegen.iss`, `build/build-installers.ps1`).
 
 ### Backup & restore
 - [x] Background service: daily `pg_dump` (custom format) to `backups/`, keeping the last 30, plus an optional second path (USB / D drive).

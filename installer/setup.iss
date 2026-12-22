@@ -23,6 +23,15 @@
 #define PublishDir "..\publish\win-x64"
 #define PgInstallerName "postgresql-16-windows-x64.exe"
 
+; The installer must work on a PC with no internet, so everything it needs is packed inside it.
+; Stop the build early, with a clear message, if a piece is missing.
+#if !FileExists(AddBackslash(SourcePath) + PublishDir + "\SchoolMS.Web.exe")
+  #error The release build is missing (publish\win-x64\SchoolMS.Web.exe). Run build\publish.ps1 first, or use build\build-installers.ps1.
+#endif
+#if !FileExists(AddBackslash(SourcePath) + "redist\" + PgInstallerName)
+  #error installer\redist\postgresql-16-windows-x64.exe is missing. Download the PostgreSQL 16 Windows x86-64 installer once (see installer\redist\README.md) so schools can install without internet.
+#endif
+
 [Setup]
 AppId={{6E3B1F2A-8C4D-4E59-9A7B-2F1C5D8E9A10}
 AppName={#AppName}

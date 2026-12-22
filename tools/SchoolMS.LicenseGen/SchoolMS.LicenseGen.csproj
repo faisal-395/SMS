@@ -4,6 +4,6 @@
     <AssemblyName>licensegen</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\SchoolMS.Licensing\SchoolMS.Licensing.csproj" />
+    <ProjectReference Include="..\SchoolMS.LicenseGen.Core\SchoolMS.LicenseGen.Core.csproj" />
   </ItemGroup>
 </Project>

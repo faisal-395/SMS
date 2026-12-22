@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Desktop licence generator for the vendor. Windows only; NEVER shipped to schools. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Lets the project build (not run) on Linux/macOS build machines too. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>SchoolMS License Generator</AssemblyName>
+    <RootNamespace>SchoolMS.LicenseGen.Desktop</RootNamespace>
+    <Product>SchoolMS License Generator</Product>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SchoolMS.LicenseGen.Core\SchoolMS.LicenseGen.Core.csproj" />
+  </ItemGroup>
+</Project>

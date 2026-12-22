@@ -44,7 +44,8 @@ builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://0.0.0.0:5080");
 builder.Services.AddSerilog((services, lc) => lc
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
-    .WriteTo.Console()
+    // The console only shows warnings and errors; everything is in the log files.
+    .WriteTo.Console(restrictedToMinimumLevel: builder.Configuration.GetValue("Logging:ConsoleLevel", Serilog.Events.LogEventLevel.Warning))
     .WriteTo.File(Path.Combine(paths.Logs, "schoolms-.log"),
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30,
@@ -89,9 +90,11 @@ builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser
 builder.Services.AddScoped<CircuitHandler, UserCircuitHandler>();
 
 // Keep auth cookies valid across restarts of the Windows service.
-builder.Services.AddDataProtection()
+var dataProtection = builder.Services.AddDataProtection()
     .SetApplicationName("SchoolMS")
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(paths.Data, "keys")));
+// On Windows the key files are encrypted for this computer (any account on it, so the service and upgrades still read them).
+if (OperatingSystem.IsWindows()) dataProtection.ProtectKeysWithDpapi(protectToLocalMachine: true);
 
 var app = builder.Build();
 
@@ -157,6 +160,14 @@ app.MapFeeEndpoints();
 app.MapAttendanceEndpoints();
 app.MapExamEndpoints();
 app.MapPayrollEndpoints();
+
+// One short line in the console; details go to the log files.
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    var port = new Uri((app.Configuration["Urls"] ?? "http://0.0.0.0:5080").Split(';')[0].Replace("0.0.0.0", "localhost", StringComparison.Ordinal)
+        .Replace("*", "localhost", StringComparison.Ordinal).Replace("+", "localhost", StringComparison.Ordinal)).Port;
+    Console.WriteLine($"SchoolMS is running: open http://localhost:{port}   (logs: {paths.Logs})   Press Ctrl+C to stop.");
+});
 
 await app.RunAsync();
 return 0;

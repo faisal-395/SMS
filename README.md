@@ -16,7 +16,7 @@ See `CLAUDE.md` for the stack and conventions, and `PLAN.md` for the build plan 
 dotnet run --project src/SchoolMS.Web
 ```
 
-Then open http://localhost:5080. Other PCs on the LAN use `http://<this-pc-ip>:5080`.
+Then open http://localhost:5080. The console shows one line and any warnings; full logs are in `src/SchoolMS.Web/logs/` (`schoolms-<date>.log`). To see everything in the console as well, set `Logging__ConsoleLevel=Information`. Other PCs on the LAN use `http://<this-pc-ip>:5080`.
 
 In **Development** the `DevSeeder` creates a sample school the first time. You can log in as `admin`, `principal` or `accountant`, all with the password `admin123`. Teacher logins are listed in the log after seeding.
 To try the first-run wizard instead, start with an empty database and `DevSeed=false`:
@@ -24,6 +24,14 @@ To try the first-run wizard instead, start with an empty database and `DevSeed=f
 ```bash
 DevSeed=false ConnectionStrings__Default="Host=localhost;Database=schoolms_wizard;Username=postgres;Password=postgres" dotnet run --project src/SchoolMS.Web
 ```
+
+## Licence generator (vendor only)
+
+`tools/SchoolMS.LicenseGen.Desktop` is a Windows desktop app that creates your signing key and issues `.lic` files. In Visual Studio set it as the startup project, or build its installer with `pwsh build\build-installers.ps1 -SkipSchool`. See `docs/RELEASE.md`.
+
+## Installers
+
+`pwsh build\build-installers.ps1` builds the school installer and the licence generator installer into `publish\`. Both install without internet. See `docs/RELEASE.md`.
 
 ## Tests
 
@@ -40,3 +48,4 @@ The integration tests create and drop a temporary PostgreSQL database. Set `SCHO
 | `ConnectionStrings:Default` | local dev DB | PostgreSQL connection |
 | `Urls` | `http://0.0.0.0:5080` | Kestrel listen address (LAN) |
 | `Storage:DataRoot` | content root | Folder for `data/` (uploads, licence, keys), `logs/`, `backups/` |
+| `Logging:ConsoleLevel` | `Warning` | Lowest level shown in the console (the log files always get everything) |

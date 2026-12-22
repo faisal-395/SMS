@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Licence signing logic shared by the command-line tool and the desktop app. Vendor-only: never shipped to schools. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SchoolMS.Licensing\SchoolMS.Licensing.csproj" />
+  </ItemGroup>
+</Project>
