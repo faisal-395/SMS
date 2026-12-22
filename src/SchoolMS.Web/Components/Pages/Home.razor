@@ -34,8 +34,16 @@ else if (_admin is not null)
     <MudGrid Spacing="3">
         <MudItem xs="12" sm="6" lg="3"><StatCard Label="Students" Value="@a.Students.ToString("#,0")" Icon="@Icons.Material.Outlined.Groups" Href="/students"
             Hint="@MovementText(a)" /></MudItem>
-        <MudItem xs="12" sm="6" lg="3"><StatCard Label="Present today" Value="@AttendanceValue(a.Attendance)" Icon="@Icons.Material.Outlined.HowToReg" Color="Color.Success" Href="/attendance"
-            Hint="@AttendanceHint(a.Attendance)" /></MudItem>
+        @if (User.HasPermission(Permissions.Attendance.Reports))
+        {
+            <MudItem xs="12" sm="6" lg="3"><StatCard Label="Present today" Value="@AttendanceValue(a.Attendance)" Icon="@Icons.Material.Outlined.HowToReg" Color="Color.Success" Href="/attendance"
+                Hint="@AttendanceHint(a.Attendance)" /></MudItem>
+        }
+        else
+        {
+            <MudItem xs="12" sm="6" lg="3"><StatCard Label="Admissions this month" Value="@a.AdmissionsThisMonth.ToString("#,0")" Icon="@Icons.Material.Outlined.PersonAdd" Color="Color.Success" Href="/students"
+                Hint="@($"{a.WithdrawalsThisMonth} withdrawals")" /></MudItem>
+        }
         <MudItem xs="12" sm="6" lg="3"><StatCard Label="Collected today" Value="@Money.Format(a.Fees.CollectedToday)" Icon="@Icons.Material.Outlined.Payments" Color="Color.Info" Href="/fees/reports/collection"
             Hint="@($"{a.Fees.ReceiptsToday} receipts")" /></MudItem>
         <MudItem xs="12" sm="6" lg="3"><StatCard Label="Outstanding fees" Value="@Money.Format(a.Fees.Outstanding)" Icon="@Icons.Material.Outlined.ReceiptLong" Color="Color.Warning" Href="/fees/reports/defaulters"
@@ -56,10 +64,16 @@ else if (_admin is not null)
                     <MudListItem Icon="@Icons.Material.Outlined.Savings" Text="@($"Collected: {Money.Format(a.Fees.CollectedThisMonth)}")" />
                     <MudListItem Icon="@Icons.Material.Outlined.PersonAdd" Text="@($"Admissions: {a.AdmissionsThisMonth}")" />
                     <MudListItem Icon="@Icons.Material.Outlined.PersonRemove" Text="@($"Withdrawals: {a.WithdrawalsThisMonth}")" />
-                    <MudListItem Icon="@Icons.Material.Outlined.Badge" Text="@StaffText(a)" Href="/staff/attendance" />
-                    <MudListItem Icon="@Icons.Material.Outlined.Sms" Text="@($"SMS queued: {a.SmsPending} · failed: {a.SmsFailed}")" Href="/sms" />
+                    @if (User.HasPermission(Permissions.Staff.Attendance))
+                    {
+                        <MudListItem Icon="@Icons.Material.Outlined.Badge" Text="@StaffText(a)" Href="/staff/attendance" />
+                    }
+                    @if (User.HasPermission(Permissions.Sms.Send))
+                    {
+                        <MudListItem Icon="@Icons.Material.Outlined.Sms" Text="@($"SMS queued: {a.SmsPending} · failed: {a.SmsFailed}")" Href="/sms" />
+                    }
                 </MudList>
-                @if (a.Attendance.Kind == DayKind.School && a.Attendance.SectionsMarked < a.Attendance.SectionsTotal)
+                @if (User.HasPermission(Permissions.Attendance.Reports) && a.Attendance.Kind == DayKind.School && a.Attendance.SectionsMarked < a.Attendance.SectionsTotal)
                 {
                     <MudAlert Severity="Severity.Info" Dense Class="mt-2">
                         Attendance marked in @a.Attendance.SectionsMarked of @a.Attendance.SectionsTotal sections.
@@ -193,12 +207,12 @@ else if (_teacher is not null)
                                     </td>
                                     <td class="text-right">@s.Students</td>
                                     <td>
-                                        @if (t.TodayKind != DayKind.School) { <span class="muted">—</span> }
+                                        @if (t.TodayKind != DayKind.School || !User.HasPermission(Permissions.Attendance.Mark)) { <span class="muted">—</span> }
                                         else if (s.MarkedToday) { <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Filled.Check">Marked · @s.AbsentToday absent</MudChip> }
                                         else { <MudChip T="string" Size="Size.Small" Color="Color.Warning" Icon="@Icons.Material.Outlined.Schedule">Not marked</MudChip> }
                                     </td>
                                     <td class="text-right">
-                                        @if (s.IsClassTeacher && t.TodayKind == DayKind.School)
+                                        @if (s.IsClassTeacher && t.TodayKind == DayKind.School && User.HasPermission(Permissions.Attendance.Mark))
                                         {
                                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/attendance?section={s.SectionId}")">Mark attendance</MudButton>
                                         }
@@ -210,6 +224,8 @@ else if (_teacher is not null)
                 }
             </MudPaper>
         </MudItem>
+        @if (User.HasPermission(Permissions.Exams.EnterMarks))
+        {
         <MudItem xs="12" lg="5">
             <MudPaper Class="pa-4" Style="height:100%">
                 <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Marks to enter</b></MudText>
@@ -231,6 +247,7 @@ else if (_teacher is not null)
                 }
             </MudPaper>
         </MudItem>
+        }
     </MudGrid>
 }
 else

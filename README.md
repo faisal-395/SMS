@@ -27,7 +27,7 @@ DevSeed=false ConnectionStrings__Default="Host=localhost;Database=schoolms_wizar
 
 ## Licence generator (vendor only)
 
-`tools/SchoolMS.LicenseGen.Desktop` is a Windows desktop app that creates your signing key and issues `.lic` files. In Visual Studio set it as the startup project, or build its installer with `pwsh build\build-installers.ps1 -SkipSchool`. See `docs/RELEASE.md`.
+`tools/SchoolMS.LicenseGen.Desktop` is a Windows (WPF) app: pick a package (Basic / Standard / Pro) or tick modules (attendance, exams, SMS, payroll), issue and renew `.lic` files, and keep a register of schools. In Visual Studio set it as the startup project, or build its installer with `pwsh build\build-installers.ps1 -SkipSchool`. To preview a package in SchoolMS during development, set `Licensing__DevModules=Basic`. See `docs/RELEASE.md`.
 
 ## Installers
 

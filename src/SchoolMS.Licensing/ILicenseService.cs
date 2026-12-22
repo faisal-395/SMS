@@ -20,6 +20,14 @@ public interface ILicenseService
     /// <summary>True when the app must refuse writes (Expired or Invalid).</summary>
     bool IsReadOnly => Status is LicenseStatus.Expired or LicenseStatus.Invalid;
 
+    /// <summary>
+    /// Modules this school may use (<see cref="LicenseModules"/>). Without a genuine licence every module stays
+    /// visible, read-only, so a school is never locked out of viewing its own data.
+    /// </summary>
+    IReadOnlySet<string> Modules => LicenseModules.All.ToHashSet();
+
+    bool HasModule(string module) => Modules.Contains(module);
+
     /// <summary>Re-read and verify the licence (startup, daily, after activation).</summary>
     Task RefreshAsync(CancellationToken ct = default);
 }

@@ -1,3 +1,4 @@
+using SchoolMS.Licensing;
 using Microsoft.EntityFrameworkCore;
 using SchoolMS.Application.Attendance;
 using SchoolMS.Application.Common;
@@ -248,6 +249,25 @@ public class AttendanceTests(PostgresDatabase database) : IClassFixture<Postgres
     {
         Provider = SmsProvider.Http, UrlTemplate = "https://sms.example.pk/send?to={to}&text={message}", MaxAttempts = 2,
     });
+
+    [Fact]
+    public async Task Without_the_sms_module_no_absent_alerts_are_queued_or_sent()
+    {
+        var w = await NewWorldAsync();
+        var ali = await w.AdmitAsync("Ali", "0300-1000001", w.C1A);
+        await w.MarkAsync(w.C1A, Today, (ali, AttendanceStatus.Absent));
+        (await w.OutboxAsync()).Should().ContainSingle("queued while SMS was licensed");
+
+        w.F.License.Modules = new HashSet<string> { LicenseModules.Attendance };
+        var bilal = await w.AdmitAsync("Bilal", "0300-1000002", w.C1A);
+        (await w.MarkAsync(w.C1A, Today, (ali, AttendanceStatus.Absent), (bilal, AttendanceStatus.Absent))).SmsQueued.Should().Be(0);
+
+        await UseHttpAsync(w);
+        var gateway = new FakeGateway();
+        (await Services.Dispatcher(w.F, gateway).ProcessAsync()).Sent.Should().Be(0);
+        gateway.Sent.Should().BeEmpty();
+        (await w.OutboxAsync()).Single().Status.Should().Be(SmsStatus.Pending, "it goes out once SMS is added to the licence");
+    }
 
     [Fact]
     public async Task Messages_wait_in_the_outbox_until_a_gateway_is_configured()

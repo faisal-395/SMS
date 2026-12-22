@@ -9,7 +9,7 @@ namespace SchoolMS.Application.Messaging;
 /// Network failures leave messages pending (no attempt counted) so an offline school loses
 /// nothing; provider rejections count towards MaxAttempts and then the message is Failed.
 /// </summary>
-public sealed class SmsDispatcher(IAppDbContextFactory dbFactory, IEnumerable<ISmsGateway> gateways, IClock clock)
+public sealed class SmsDispatcher(IAppDbContextFactory dbFactory, IEnumerable<ISmsGateway> gateways, IClock clock, SchoolMS.Licensing.ILicenseService license)
 {
     public static readonly TimeSpan OfflineRetry = TimeSpan.FromMinutes(2);
 
@@ -18,6 +18,8 @@ public sealed class SmsDispatcher(IAppDbContextFactory dbFactory, IEnumerable<IS
 
     public async Task<DispatchResult> ProcessAsync(int batchSize = 50, CancellationToken ct = default)
     {
+        // SMS is a licence module: without it nothing is sent (queued messages wait until it is added).
+        if (!license.HasModule(SchoolMS.Licensing.LicenseModules.Sms)) return new DispatchResult(0, 0, 0, 0, true);
         await using var db = dbFactory.Create();
         var now = clock.UtcNow;
         var due = await db.SmsOutbox.Where(m => m.Status == SmsStatus.Pending && m.NextAttemptAt <= now)

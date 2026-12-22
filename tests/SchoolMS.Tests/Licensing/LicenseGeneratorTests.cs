@@ -17,11 +17,10 @@ public sealed class LicenseGeneratorTests : IDisposable
     {
         SchoolName = "Iqra Public School, Multan",
         MachineId = "7k2m qx9d 4htr b8nw",
-        Edition = "Standard",
         MaxStudents = 800,
         IssuedAt = new DateOnly(2026, 12, 22),
         ExpiresAt = new DateOnly(2027, 12, 21),
-        Features = [" sms", "payroll ", "SMS"],
+        Modules = [" sms", "attendance ", "SMS"],
     };
 
     [Fact]
@@ -31,7 +30,8 @@ public sealed class LicenseGeneratorTests : IDisposable
         var signed = LicenseIssuer.Issue(ValidRequest(), key);
 
         signed.License.MachineId.Should().Be("7K2M-QX9D-4HTR-B8NW");
-        signed.License.Features.Should().Equal("sms", "payroll");
+        signed.License.Features.Should().Equal("attendance", "sms");
+        signed.License.Edition.Should().Be(LicensePackages.Custom);
         var check = LicenseChecker.Check(LicenseCodec.Write(signed), key.PublicPem);
         check.SignatureValid.Should().BeTrue();
         check.License!.SchoolName.Should().Be("Iqra Public School, Multan");
@@ -51,8 +51,8 @@ public sealed class LicenseGeneratorTests : IDisposable
 
     [Theory]
     [InlineData("", "7K2M-QX9D-4HTR-B8NW", 800, "school name")]
-    [InlineData("ABC", "7K2M-QX9D-4HTR", 800, "machine ID")]
-    [InlineData("ABC", "7K2M-QX9D-4HTR-B8N!", 800, "machine ID")]
+    [InlineData("ABC", "7K2M-QX9D-4HTR", 800, "computer ID")]
+    [InlineData("ABC", "7K2M-QX9D-4HTR-B8N!", 800, "computer ID")]
     [InlineData("ABC", "7K2M-QX9D-4HTR-B8NW", 0, "Maximum students")]
     public void Invalid_requests_are_refused(string school, string machine, int max, string expected)
     {
@@ -120,24 +120,112 @@ public sealed class LicenseGeneratorTests : IDisposable
     }
 
     [Fact]
-    public void Issued_log_keeps_commas_quotes_and_formula_like_names_intact_newest_first()
+    public void Edition_is_the_package_the_ticked_modules_make_up()
     {
-        var log = new IssuedLog(Path.Combine(_dir, "issued.csv"));
         var key = LicenseKeys.Create();
-        var first = LicenseIssuer.Issue(ValidRequest(), key).License;
-        var second = first with { SchoolName = "=HYPERLINK(\"x\") \"Al-Noor\" School", MaxStudents = 1200 };
+        foreach (var package in LicensePackages.All)
+        {
+            var request = ValidRequest();
+            request.Modules = LicensePackages.Modules(package);
+            var l = LicenseIssuer.Issue(request, key).License;
+            l.Edition.Should().Be(package);
+            LicenseModules.Granted(l).Should().BeEquivalentTo(LicensePackages.Modules(package));
+        }
+    }
 
-        log.Append(first, key.KeyId, @"C:\Licences\a.lic", new DateTime(2026, 12, 22, 10, 0, 0));
-        log.Append(second, key.KeyId, @"C:\Licences\b.lic", new DateTime(2026, 12, 22, 11, 0, 0));
+    [Fact]
+    public void Unknown_modules_are_refused()
+    {
+        var request = ValidRequest();
+        request.Modules = ["exams", "teleport"];
+        request.Validate().Should().ContainSingle().Which.Should().Contain("teleport");
+    }
 
-        File.ReadAllText(log.Path).Should().Contain("'=HYPERLINK", "Excel must not run it as a formula");
-        var records = log.Read();
-        records.Should().HaveCount(2);
-        records[0].SchoolName.Should().Be(second.SchoolName);
-        records[0].MaxStudents.Should().Be(1200);
-        records[1].SchoolName.Should().Be("Iqra Public School, Multan");
-        records[1].MachineId.Should().Be("7K2M-QX9D-4HTR-B8NW");
-        records[1].ExpiresAt.Should().Be(new DateOnly(2027, 12, 21));
-        records[1].File.Should().Be(@"C:\Licences\a.lic");
+    [Fact]
+    public void The_whatsapp_message_names_the_package_modules_and_expiry()
+    {
+        var request = ValidRequest();
+        request.Modules = LicensePackages.Modules(LicensePackages.Standard);
+        var message = LicenseIssuer.Message(LicenseIssuer.Issue(request, LicenseKeys.Create()).License, "Mr Akram");
+        message.Should().Contain("Assalam-o-Alaikum Mr Akram").And.Contain("Package: Standard")
+            .And.Contain("Student attendance, Exams & result cards").And.Contain("800").And.Contain("21 Dec 2027").And.Contain("Administration → Licence");
+    }
+
+    [Fact]
+    public void Signing_key_is_created_once_kept_and_restored_from_a_backup()
+    {
+        var store = new SigningKeyStore(new VendorPaths(Path.Combine(_dir, "vendor")));
+        store.Exists.Should().BeFalse();
+        var first = store.EnsureKey();
+        store.EnsureKey().KeyId.Should().Be(first.KeyId, "the key is made only once");
+
+        var backup = Path.Combine(_dir, "usb", "key.pem");
+        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+        store.Backup(backup);
+
+        var fresh = store.CreateNew();
+        fresh.KeyId.Should().NotBe(first.KeyId);
+        Directory.GetFiles(Path.Combine(_dir, "vendor", "keys", "old")).Should().HaveCount(2, "the replaced key is kept");
+
+        store.Import(File.ReadAllText(backup)).KeyId.Should().Be(first.KeyId);
+        store.Load().KeyId.Should().Be(first.KeyId);
+    }
+
+    [Fact]
+    public void Key_backup_is_refused_inside_a_git_repository()
+    {
+        var store = new SigningKeyStore(new VendorPaths(Path.Combine(_dir, "vendor")));
+        store.EnsureKey();
+        Directory.CreateDirectory(Path.Combine(_dir, "repo", ".git"));
+        var act = () => store.Backup(Path.Combine(_dir, "repo", "key.pem"));
+        act.Should().Throw<ArgumentException>().WithMessage("*source-code folder*");
+    }
+
+    [Fact]
+    public void Public_key_goes_into_the_schoolms_source_folder()
+    {
+        var repo = Path.Combine(_dir, "SchoolMS");
+        Directory.CreateDirectory(Path.Combine(repo, "src", "SchoolMS.Licensing", "Keys"));
+        File.WriteAllText(Path.Combine(repo, "SchoolMS.sln"), "");
+        var key = LicenseKeys.Create();
+
+        AppProjectKey.FindRepository(Path.Combine(repo, "src", "SchoolMS.Licensing")).Should().Be(repo);
+        AppProjectKey.FindRepository(_dir).Should().BeNull();
+        AppProjectKey.KeyIdIn(repo).Should().BeNull();
+        AppProjectKey.Write(repo, key);
+        AppProjectKey.KeyIdIn(repo).Should().Be(key.KeyId);
+        File.ReadAllText(AppProjectKey.PublicKeyPath(repo)).Should().NotContain("PRIVATE");
+    }
+
+    [Fact]
+    public void Register_keeps_issued_licences_searches_exports_and_deletes()
+    {
+        var paths = new VendorPaths(Path.Combine(_dir, "vendor"));
+        var register = new LicenseRegister(paths);
+        var key = LicenseKeys.Create();
+        var signed = LicenseIssuer.Issue(ValidRequest(), key);
+        var other = ValidRequest();
+        other.SchoolName = "=HYPERLINK(\"x\") Al-Noor";
+        other.ExpiresAt = new DateOnly(2027, 1, 5);
+        var second = LicenseIssuer.Issue(other, key);
+
+        var file = register.Add(new IssuedLicense { License = signed.License, Text = LicenseCodec.Write(signed), Phone = "0300-1234567", City = "Multan", Price = 25000, KeyId = key.KeyId });
+        File.ReadAllText(file).Should().Be(LicenseCodec.Write(signed));
+        var renewal = new IssuedLicense { License = second.License, Text = LicenseCodec.Write(second), Replaces = register.List()[0].Id, IssuedAtUtc = DateTime.UtcNow.AddMinutes(1) };
+        register.Add(renewal);
+
+        register.List().Should().HaveCount(2);
+        register.Search("multan").Should().ContainSingle().Which.License.SchoolName.Should().Be("Iqra Public School, Multan");
+        register.Search("03001234567").Should().ContainSingle();
+        register.Search("7k2mqx9d").Should().HaveCount(2);
+        register.Search(null)[0].Id.Should().Be(renewal.Id, "newest first");
+        renewal.Status(new DateOnly(2026, 12, 22)).Should().Be("Expires in 14 d");
+        renewal.Status(new DateOnly(2027, 2, 1)).Should().Be("Expired");
+
+        var csv = register.ExportCsv(new DateOnly(2026, 12, 22));
+        csv.Should().Contain("'=HYPERLINK", "Excel must not run it as a formula").And.Contain("\"Iqra Public School, Multan\"").And.Contain("25000");
+
+        register.Remove([renewal.Id]).Should().Be(1);
+        register.List().Should().ContainSingle();
     }
 }

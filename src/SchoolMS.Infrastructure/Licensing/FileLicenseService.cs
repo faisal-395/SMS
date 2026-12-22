@@ -30,6 +30,11 @@ public sealed class FileLicenseService(
     public string MachineId => _machineId.Value;
     public LicenseData? Current => _state.License;
 
+    /// <summary>A genuine licence (also once expired) grants its own modules; otherwise all stay visible, read-only.</summary>
+    public IReadOnlySet<string> Modules => _state is { Status: LicenseStatus.Valid or LicenseStatus.ExpiringSoon or LicenseStatus.Expired, License: { } l }
+        ? LicenseModules.Granted(l)
+        : LicenseModules.All.ToHashSet();
+
     public async Task RefreshAsync(CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);

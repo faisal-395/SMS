@@ -46,12 +46,12 @@ public static class Services
     public static DashboardService Dashboard(TestFactory f) => new(f, f.User, f.Clock, Scope(f), FeeReports(f));
     public static SearchService Search(TestFactory f) => new(f, f.User, Scope(f));
 
-    public static AttendanceService Attendance(TestFactory f) => new(f, f.User, f.CurrentSchool, Scope(f), f.Clock);
+    public static AttendanceService Attendance(TestFactory f) => new(f, f.User, f.CurrentSchool, Scope(f), f.Clock, f.License);
     public static AttendanceSetupService AttendanceSetup(TestFactory f) => new(f, f.User, new HolidayValidator(), new AttendanceSettingsValidator());
     public static AttendanceReportService AttendanceReports(TestFactory f) => new(f, f.User, Scope(f), f.Clock, f.CurrentSchool, Paths, new PdfRenderer(), new ExcelService());
     public static SmsService Sms(TestFactory f, params ISmsGateway[] gateways) =>
         new(f, f.User, f.CurrentSchool, f.Clock, FeeReports(f), gateways, new SmsTemplateValidator(), new SmsSettingsValidator());
-    public static SmsDispatcher Dispatcher(TestFactory f, params ISmsGateway[] gateways) => new(f, gateways, f.Clock);
+    public static SmsDispatcher Dispatcher(TestFactory f, params ISmsGateway[] gateways) => new(f, gateways, f.Clock, f.License);
 
     public static ExamSetupService ExamSetup(TestFactory f) => new(f, f.User, f.Clock, new ExamTermValidator(), new ExamSettingsValidator());
     public static MarksService Marks(TestFactory f) => new(f, f.User, Scope(f));

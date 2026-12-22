@@ -83,6 +83,8 @@ builder.Services.ConfigureApplicationCookie(o =>
 });
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, AppClaimsPrincipalFactory>();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+// Modules the licence does not include lose their permissions (pages, menu, buttons, downloads, services).
+builder.Services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, LicensedPermissionsTransformation>();
 builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<CurrentUser>();

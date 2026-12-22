@@ -10,7 +10,7 @@ using SchoolMS.Domain.Messaging;
 namespace SchoolMS.Application.Attendance;
 
 /// <summary>Daily attendance marking. Teachers only see their own sections.</summary>
-public sealed class AttendanceService(IAppDbContextFactory dbFactory, ICurrentUser user, ICurrentSchool school, AccessScope scope, IClock clock)
+public sealed class AttendanceService(IAppDbContextFactory dbFactory, ICurrentUser user, ICurrentSchool school, AccessScope scope, IClock clock, SchoolMS.Licensing.ILicenseService license)
 {
     /// <summary>Sections the user may mark for the session that contains <paramref name="date"/>. Null = all.</summary>
     public async Task<HashSet<Guid>?> AllowedSectionsAsync(DateOnly date, CancellationToken ct = default)
@@ -105,7 +105,7 @@ public sealed class AttendanceService(IAppDbContextFactory dbFactory, ICurrentUs
 
         var queued = 0;
         var settings = await AttendanceQueries.SettingsAsync(db, ct);
-        if (settings.AbsentSms && request.Date == clock.Today)
+        if (settings.AbsentSms && request.Date == clock.Today && license.HasModule(SchoolMS.Licensing.LicenseModules.Sms))
         {
             queued = await QueueAbsentAlertsAsync(db, request.Date, sheet.SectionLabel, newlyAbsent, ct);
             await CancelAbsentAlertsAsync(db, request.Date, noLongerAbsent, ct);

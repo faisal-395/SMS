@@ -5,54 +5,72 @@
 Licences are signed with an ECDSA P-256 **private key** that only you, the vendor, hold. SchoolMS contains the matching
 **public key** (`src/SchoolMS.Licensing/Keys/public.pem`) and accepts only licences signed by that key.
 
-Use the desktop app **SchoolMS License Generator** (`tools/SchoolMS.LicenseGen.Desktop`). Install it on your own PC with
-`publish\SchoolMS-LicenseGenerator-Setup-<version>.exe` (see *Building the installers*), or run it from Visual Studio by
-setting **SchoolMS.LicenseGen.Desktop** as the startup project. It is one self-contained exe: no .NET and no internet needed.
-**Never give it, or your private key, to a school.**
-
-The window has four tabs:
+Use the desktop app **SchoolMS License Generator** (`tools/SchoolMS.LicenseGen.Desktop`, WPF). Install it on your own PC
+with `publish\SchoolMS-LicenseGenerator-Setup-<version>.exe` (see *Building the installers*), or run it from Visual Studio
+by setting **SchoolMS.LicenseGen.Desktop** as the startup project. It is one self-contained exe: no .NET and no internet
+needed. **Never give it, or your key, to a school.**
 
 | Tab | What it does |
 |---|---|
-| Issue licence | School name, machine ID, edition, maximum students, dates → **Generate licence…** saves a `.lic` file |
-| Check a licence | Open or drag in a `.lic` file to see its contents, days left, and whether your key signed it |
-| Issued licences | Every licence you issued (search, **Renew selected…**, **Open in Excel**) |
-| Signing key | Create your key (first time) or choose your key file; shows the public key and its **Key ID** |
+| Licences | Every licence you issued: search (school, contact, phone, city, computer ID), expiring rows in amber and expired in red, **Renew / change…** (double-click), copy the licence or a WhatsApp message, save the `.lic`, export to CSV, delete |
+| Issue / renew licence | School and contact, computer ID, **modules** (package buttons Basic / Standard / Pro, or tick by hand = Custom), maximum students, issue date and expiry (1 month … 2 years), price and notes → **Issue licence** |
+| Check a licence | Open, drag in or paste a licence to see its school, modules, dates and whether your key signed it |
+| Signing key | Key ID, **Back up key…**, **Import key backup…**, **Make a new key**, and **Put my key into SchoolMS** |
 
-Settings and the list of issued licences are kept in `%APPDATA%\SchoolMS License Generator`. The private key stays
-wherever you saved it; the app only remembers its path.
+Data folder: `%APPDATA%\SchoolMS License Generator` (the protected key, `licences.json` register, a copy of every `.lic`).
+Back this folder up together with a key backup.
 
-### One-time: create your key pair
+### Modules and packages
+
+Always included (core): students, admissions, classes, fees (vouchers, collection, receipts, fee reports), staff list,
+users, backups.
+
+| Module | Key | Unlocks | Basic | Standard | Pro |
+|---|---|---|---|---|---|
+| Student attendance | `attendance` | marking, absentees, monthly register, attendance %, holidays | ✓ | ✓ | ✓ |
+| Exams & result cards | `exams` | exam terms, papers, marks entry, results, positions, result cards | – | ✓ | ✓ |
+| SMS to parents | `sms` | absentee and fee-reminder SMS, bulk SMS, templates | – | – | ✓ |
+| Staff attendance & salaries | `payroll` | staff attendance, salary sheet, salary slips | – | – | ✓ |
+
+The ticked modules are signed into the licence (`features`); its `edition` is the package name, or `Custom`. SchoolMS
+takes away the permissions of every module the licence does not include, so its menu items, pages, buttons, downloads
+and service calls are unavailable, and opening one shows "Not in your licence". Absentee SMS are not queued and the
+outbox is not sent without `sms`. Without a genuine licence (read-only mode) every module stays visible so the school
+can still view and print. Administration → Licence lists the modules. To preview a package in development, start
+SchoolMS with `Licensing__DevModules=Basic` (or `Standard`, or e.g. `attendance,sms`).
+
+### One-time: your key in SchoolMS
 
 > The public key in the repository now is a **development key**. Its private key is not kept anywhere, so licences
-> for real schools cannot be signed with it. Before the first real release, create your own pair:
+> for real schools cannot be signed with it.
 
-1. Open the generator → **Signing key** → **Create a new key…** and save `schoolms-private.pem` in a private folder
-   (not inside the source code; the app refuses that). It also writes `public.pem` next to it.
-2. Back up the private key (e.g. an encrypted USB drive). Without it you cannot renew any school's licence, and a new
-   key pair invalidates every licence issued with the old one.
-3. Copy `public.pem` over `src/SchoolMS.Licensing/Keys/public.pem`, commit it, and rebuild the installers.
-4. On an installed school PC, **Administration → Licence** shows *Licence key ID*. It must match the Key ID in the generator.
+1. Open the generator. It creates your signing key on first start (protected for your Windows user, no passphrase).
+2. **Signing key → Back up key…** to a USB drive. Without it you cannot renew licences; anyone with it can make them.
+3. Choose the SchoolMS source folder and click **Put my key into SchoolMS**. Commit
+   `src/SchoolMS.Licensing/Keys/public.pem` and rebuild the installers.
+4. On an installed school PC, **Administration → Licence** shows *Licence key ID*. It must match the generator's Key ID.
 
-Commit only `public.pem` (`.gitignore` ignores every other `.pem`).
+On a new PC: install the generator and **Import key backup…**.
 
 ## Issuing a licence
 
 1. The school installs SchoolMS. The Activation page (or Administration → Licence) shows the **computer ID**, e.g.
    `7K2M-QX9D-4HTR-B8NW`. They send it to you.
-2. In the generator, **Issue licence**: type the school name, paste the computer ID, set maximum students and the
-   expiry date (**+1 year** / **+2 years**), and click **Generate licence…**. For a renewal, pick the school under
-   **Issued licences** and click **Renew selected…**: the form is filled in with the next period.
-3. Send the `.lic` file. The school chooses it on the Activation page (first run) or under
-   Administration → Licence (renewal). It is stored as `C:\ProgramData\SchoolMS\data\license.lic`.
+2. **Issue / renew licence**: school name, computer ID, a package or ticked modules, maximum students, expiry →
+   **Issue licence**. For a renewal, pick the school under **Licences** and click **Renew / change…**: the form is filled
+   in and the new period continues from the old expiry.
+3. **Save .lic…** (or copy the licence text) and **Copy WhatsApp message**, and send both. The school chooses the file
+   (or pastes the text) under Administration → Licence and clicks Activate. It is stored as
+   `C:\ProgramData\SchoolMS\data\license.lic`.
 
 ### Command line (for scripts)
 
-The console tool `tools/SchoolMS.LicenseGen` does the same. Run it with no arguments to see the commands:
+The console tool `tools/SchoolMS.LicenseGen` does the same. Run it with no arguments to see the commands. Without
+`--key` it uses the desktop app's key and register (same Windows user):
 
 ```
-licensegen keygen --private D:\keys\schoolms-private.pem --public public.pem
-licensegen issue --school "Iqra Public School" --machine 7K2M-QX9D-4HTR-B8NW --expires 2027-12-31 --max-students 800 --key D:\keys\schoolms-private.pem
+licensegen issue --school "Iqra Public School" --machine 7K2M-QX9D-4HTR-B8NW --expires 2027-12-31 --max-students 800 --package Standard
+licensegen issue ... --modules attendance,exams,sms
 licensegen verify --file iqra-public-school-2027-12-31.lic
 ```
 

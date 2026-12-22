@@ -1,29 +1,22 @@
+using System.IO;
 using System.Text.Json;
+using SchoolMS.LicenseGen.Core;
 
 namespace SchoolMS.LicenseGen.Desktop;
 
-/// <summary>
-/// Remembers where the private key is and where licences were saved last.
-/// Stored in %APPDATA%\SchoolMS License Generator. The key itself is never copied here.
-/// </summary>
+/// <summary>Small preferences kept in the data folder (settings.json). Never holds the key.</summary>
 public sealed class AppSettings
 {
-    public static string Folder { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SchoolMS License Generator");
+    /// <summary>The SchoolMS source folder (with SchoolMS.sln), for "Put my key into SchoolMS".</summary>
+    public string? SourceFolder { get; set; }
+    /// <summary>Where "Save .lic…" opened last.</summary>
+    public string? SaveFolder { get; set; }
 
-    private static string FilePath => Path.Combine(Folder, "settings.json");
-
-    /// <summary>The CSV record of issued licences.</summary>
-    public static string IssuedLogPath => Path.Combine(Folder, "issued-licences.csv");
-
-    public string? PrivateKeyPath { get; set; }
-    public string? OutputFolder { get; set; }
-
-    public static AppSettings Load()
+    public static AppSettings Load(VendorPaths paths)
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new() : new();
+            return File.Exists(paths.Settings) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(paths.Settings)) ?? new() : new();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -31,9 +24,9 @@ public sealed class AppSettings
         }
     }
 
-    public void Save()
+    public void Save(VendorPaths paths)
     {
-        Directory.CreateDirectory(Folder);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        Directory.CreateDirectory(paths.Root);
+        File.WriteAllText(paths.Settings, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

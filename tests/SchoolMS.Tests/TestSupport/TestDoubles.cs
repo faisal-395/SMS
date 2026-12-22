@@ -31,6 +31,7 @@ public sealed class FakeLicense : ILicenseService
     public DateOnly? ExpiresOn { get; set; }
     public string? SchoolName => "Test School";
     public string? Message => null;
+    public IReadOnlySet<string> Modules { get; set; } = LicenseModules.All.ToHashSet();
     public Task RefreshAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
 

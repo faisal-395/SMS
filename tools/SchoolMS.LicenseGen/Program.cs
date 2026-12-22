@@ -7,8 +7,9 @@ using SchoolMS.Licensing;
 // Most people use the desktop app instead (tools/SchoolMS.LicenseGen.Desktop); this one is for scripts.
 //
 //   licensegen keygen --private D:\keys\schoolms-private.pem [--public public.pem]
-//   licensegen issue --school "ABC School" --machine 7K2M-QX9D-4HTR-B8NW --expires 2027-12-31 --max-students 800 --key D:\keys\schoolms-private.pem
-//                    [--edition Standard] [--features sms,payroll] [--issued 2026-12-18] [--out abc-school.lic]
+//   licensegen issue --school "ABC School" --machine 7K2M-QX9D-4HTR-B8NW --expires 2027-12-31 --max-students 800
+//                    [--package Basic|Standard|Pro | --modules attendance,exams,sms,payroll] [--key private.pem] [--issued 2026-12-18] [--out abc-school.lic]
+//   Without --key it signs with the desktop app's key (same Windows user) and records the licence in its register.
 //   licensegen verify --file abc-school.lic [--public public.pem]
 
 return LicenseGenCli.Run(args);
@@ -59,23 +60,39 @@ internal static class LicenseGenCli
 
     private static int Issue(Dictionary<string, string> o)
     {
+        IReadOnlyList<string> modules;
+        if (o.TryGetValue("package", out var package))
+        {
+            var known = LicensePackages.All.FirstOrDefault(p => p.Equals(package, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"--package must be one of {string.Join(", ", LicensePackages.All)}.");
+            modules = LicensePackages.Modules(known);
+        }
+        else
+        {
+            var list = o.GetValueOrDefault("modules") ?? o.GetValueOrDefault("features") ?? "";
+            modules = list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
         var request = new LicenseRequest
         {
             SchoolName = Required(o, "school"),
             MachineId = Required(o, "machine"),
-            Edition = o.GetValueOrDefault("edition") ?? "Standard",
+            Modules = modules,
             MaxStudents = int.TryParse(Required(o, "max-students"), out var max) ? max : 0,
             ExpiresAt = Date(Required(o, "expires"), "--expires"),
-            Features = o.TryGetValue("features", out var f) ? f.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [],
         };
         if (o.TryGetValue("issued", out var i)) request.IssuedAt = Date(i, "--issued");
 
-        var key = LicenseKeys.LoadFile(Required(o, "key"));
+        var paths = VendorPaths.Default();
+        var useStore = !o.ContainsKey("key");
+        var key = useStore ? new SigningKeyStore(paths).EnsureKey() : LicenseKeys.LoadFile(o["key"]);
         var signed = LicenseIssuer.Issue(request, key);
+        var text = LicenseCodec.Write(signed);
         var output = o.GetValueOrDefault("out") ?? LicenseIssuer.SuggestedFileName(signed.License);
-        File.WriteAllText(output, LicenseCodec.Write(signed));
+        File.WriteAllText(output, text);
+        if (useStore) new LicenseRegister(paths).Add(new IssuedLicense { License = signed.License, Text = text, KeyId = key.KeyId });
         var l = signed.License;
-        Console.WriteLine($"Licence for {l.SchoolName} ({l.MachineId}), {l.MaxStudents} students, valid until {l.ExpiresAt:dd MMM yyyy}: {Path.GetFullPath(output)}");
+        Console.WriteLine($"Licence for {l.SchoolName} ({l.MachineId}), {l.Edition}: {LicenseIssuer.ModulesText(l.Features)}, {l.MaxStudents} students, valid until {l.ExpiresAt:dd MMM yyyy}");
+        Console.WriteLine($"Saved: {Path.GetFullPath(output)}   (signed with key {key.KeyId})");
         return 0;
     }
 
@@ -113,13 +130,16 @@ internal static class LicenseGenCli
         Console.WriteLine("""
             SchoolMS licence generator (command line). The desktop app does the same with a window.
 
+            Packages: Basic = attendance · Standard = attendance, exams · Pro = attendance, exams, sms, payroll
+
               licensegen keygen --private <file.pem> [--public <public.pem>]
                   Creates your signing key (once). Keep the private key safe and out of the source folder.
 
-              licensegen issue --school "<name>" --machine <XXXX-XXXX-XXXX-XXXX> --expires <yyyy-MM-dd>
-                               --max-students <n> --key <private.pem> [--edition Standard] [--issued <yyyy-MM-dd>]
-                               [--features a,b] [--out <file.lic>]
-                  Signs a licence for one school PC. The machine ID is shown on the school's Activation page.
+              licensegen issue --school "<name>" --machine <XXXX-XXXX-XXXX-XXXX> --expires <yyyy-MM-dd> --max-students <n>
+                               [--package Basic|Standard|Pro | --modules attendance,exams,sms,payroll]
+                               [--key <private.pem>] [--issued <yyyy-MM-dd>] [--out <file.lic>]
+                  Signs a licence for one school PC. The computer ID is shown on the school's Activation page.
+                  Without --key it uses the desktop app's signing key and adds the licence to its register.
 
               licensegen verify --file <file.lic> [--public <public.pem>]
                   Checks a licence file (against the key built into SchoolMS unless --public is given).

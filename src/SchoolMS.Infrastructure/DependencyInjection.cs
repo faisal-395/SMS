@@ -31,7 +31,8 @@ public static class DependencyInjection
         services.AddSingleton<ICurrentSchool, SingleSchoolProvider>();
         if (devUnlimitedLicense)
         {
-            services.AddSingleton<UnlimitedLicenseService>();
+            // Licensing:DevModules (e.g. "attendance,exams" or a package name such as "Basic") previews a smaller licence.
+            services.AddSingleton(_ => new UnlimitedLicenseService(configuration["Licensing:DevModules"]));
             services.AddSingleton<ILicenseService>(sp => sp.GetRequiredService<UnlimitedLicenseService>());
             services.AddSingleton<ILicenseActivation>(sp => sp.GetRequiredService<UnlimitedLicenseService>());
         }

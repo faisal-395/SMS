@@ -32,7 +32,19 @@
                 <MudSimpleTable Dense Elevation="0" Class="license-details">
                     <tbody>
                         <tr><td class="muted">School</td><td><b>@l.SchoolName</b></td></tr>
-                        <tr><td class="muted">Edition</td><td>@l.Edition</td></tr>
+                        <tr><td class="muted">Package</td><td>@l.Edition</td></tr>
+                        <tr>
+                            <td class="muted">Modules</td>
+                            <td>
+                                <span class="muted">Students, fees, staff, backups</span>
+                                @foreach (var m in LicenseModules.All)
+                                {
+                                    var on = LicenseModules.Granted(l).Contains(m);
+                                    <MudChip T="string" Size="Size.Small" Variant="@(on ? Variant.Filled : Variant.Outlined)" Color="@(on ? Color.Success : Color.Default)"
+                                             Icon="@(on ? Icons.Material.Filled.Check : Icons.Material.Outlined.Block)">@LicenseModules.DisplayName(m)</MudChip>
+                                }
+                            </td>
+                        </tr>
                         <tr><td class="muted">Students allowed</td><td>@l.MaxStudents.ToString("#,0")</td></tr>
                         <tr><td class="muted">Issued</td><td>@l.IssuedAt.ToString("dd MMM yyyy")</td></tr>
                         <tr><td class="muted">Valid until</td><td><b>@l.ExpiresAt.ToString("dd MMM yyyy")</b> @DaysLeft(l)</td></tr>

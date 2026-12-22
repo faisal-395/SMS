@@ -1,12 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Desktop licence generator for the vendor. Windows only; NEVER shipped to schools. -->
+  <!-- Vendor desktop tool: signing key, issue / renew / check licences, register of schools. Windows only; NEVER shipped to schools. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <!-- Lets the project build (not run) on Linux/macOS build machines too. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>SchoolMS License Generator</AssemblyName>
     <RootNamespace>SchoolMS.LicenseGen.Desktop</RootNamespace>
     <Product>SchoolMS License Generator</Product>

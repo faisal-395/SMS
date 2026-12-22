@@ -62,6 +62,7 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
         ((ILicenseService)service).IsReadOnly.Should().BeTrue();
         service.Message.Should().Be("SchoolMS is not activated on this computer.");
         service.MaxStudents.Should().Be(0);
+        ((ILicenseService)service).Modules.Should().BeEquivalentTo(LicenseModules.All, "nothing is hidden while read-only");
     }
 
     [Fact]
@@ -79,6 +80,8 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
         result.Should().Be(new ActivationResult(true, "Activated for Al-Noor Model School until 31 Dec 2027."));
         File.Exists(paths.LicenseFile).Should().BeTrue();
         (service.Status, service.MaxStudents, service.ExpiresOn, service.SchoolName).Should().Be((LicenseStatus.Valid, 800, new DateOnly(2027, 12, 31), "Al-Noor Model School"));
+        ((ILicenseService)service).Modules.Should().BeEquivalentTo([LicenseModules.Sms], "the licence lists only SMS");
+        ((ILicenseService)service).HasModule(LicenseModules.Exams).Should().BeFalse();
     }
 
     [Fact]
@@ -92,6 +95,7 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
         await service.RefreshAsync();
         service.Status.Should().Be(LicenseStatus.Expired);
         ((ILicenseService)service).IsReadOnly.Should().BeTrue();
+        ((ILicenseService)service).Modules.Should().BeEquivalentTo([LicenseModules.Sms], "an expired licence keeps its own modules");
 
         await File.WriteAllTextAsync(paths.LicenseFile, (await File.ReadAllTextAsync(paths.LicenseFile)).Replace("\"maxStudents\": 800", "\"maxStudents\": 9000"));
         await service.RefreshAsync();

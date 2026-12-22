@@ -1,7 +1,38 @@
 @page "/account/access-denied"
+@inject ILicenseService License
 <PageTitle>Access denied · SchoolMS</PageTitle>
 <div class="auth-card">
-    <h1 class="auth-title">Access denied</h1>
-    <p class="auth-sub">You don't have permission to open that page.</p>
+    @if (MissingModule is { } module)
+    {
+        <h1 class="auth-title">Not in your licence</h1>
+        <p class="auth-sub"><b>@LicenseModules.DisplayName(module)</b> is not included in this school's SchoolMS licence. Contact your SchoolMS vendor to add it.</p>
+    }
+    else
+    {
+        <h1 class="auth-title">Access denied</h1>
+        <p class="auth-sub">You don't have permission to open that page.</p>
+    }
     <a class="auth-button" href="/">Back to dashboard</a>
 </div>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    /// <summary>The module of the page the user tried to open, when the licence does not include it.</summary>
+    private string? MissingModule
+    {
+        get
+        {
+            var path = (ReturnUrl ?? "").Split('?')[0].ToLowerInvariant();
+            string? module = path switch
+            {
+                _ when path.StartsWith("/attendance", StringComparison.Ordinal) => LicenseModules.Attendance,
+                _ when path.StartsWith("/exams", StringComparison.Ordinal) => LicenseModules.Exams,
+                _ when path.StartsWith("/sms", StringComparison.Ordinal) => LicenseModules.Sms,
+                _ when path.StartsWith("/payroll", StringComparison.Ordinal) || path.StartsWith("/staff/attendance", StringComparison.Ordinal) => LicenseModules.Payroll,
+                _ => null,
+            };
+            return module is not null && !License.HasModule(module) ? module : null;
+        }
+    }
+}
