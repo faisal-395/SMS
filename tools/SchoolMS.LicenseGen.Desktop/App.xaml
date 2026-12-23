@@ -29,22 +29,6 @@
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Margin" Value="0,2,0,6"/>
     </Style>
-    <!-- Fixed size so the date is never cut off; dates show as 23-Dec-2026 (see App.xaml.cs). -->
-    <Style TargetType="DatePicker">
-      <Setter Property="Width" Value="170"/>
-      <Setter Property="Height" Value="34"/>
-      <Setter Property="Margin" Value="0,2,0,6"/>
-      <Setter Property="Padding" Value="4,2"/>
-      <Setter Property="VerticalAlignment" Value="Top"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="HorizontalAlignment" Value="Left"/>
-      <Setter Property="SelectedDateFormat" Value="Short"/>
-      <Setter Property="FirstDayOfWeek" Value="Monday"/>
-    </Style>
-    <Style TargetType="DatePickerTextBox">
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Padding" Value="2,0"/>
-    </Style>
     <Style x:Key="Label" TargetType="TextBlock">
       <Setter Property="Foreground" Value="#475467"/>
       <Setter Property="Margin" Value="0,4,0,0"/>
