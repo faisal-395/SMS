@@ -9,26 +9,28 @@ using SchoolMS.Licensing;
 namespace SchoolMS.Infrastructure.Licensing;
 
 /// <summary>
-/// The real licence check: reads data/license.lic, verifies the vendor signature, the machine ID and the dates,
-/// and guards against the clock being turned back. Refreshed at startup, by <see cref="LicenseMonitor"/>, and after activation.
+/// The real licence check: reads data/license.lic, verifies the vendor signature and the dates, and guards against the
+/// clock being turned back. Without a licence file SchoolMS runs a free <see cref="LicenseEvaluator.TrialDays"/>-day
+/// trial from its first start (all modules), then goes read-only. Refreshed at startup, by <see cref="LicenseMonitor"/>, and after activation.
 /// </summary>
 public sealed class FileLicenseService(
     StoragePaths paths, IServiceScopeFactory scopes, IClock clock, ILogger<FileLicenseService> logger, LicensePublicKey? publicKey = null)
     : ILicenseService, ILicenseActivation
 {
-    private sealed record Snapshot(LicenseStatus Status, string? Message, LicenseData? License);
+    private sealed record Snapshot(LicenseStatus Status, string? Message, LicenseData? License, DateOnly? TrialEnds = null);
 
     private volatile Snapshot _state = new(LicenseStatus.Invalid, "The licence has not been checked yet.", null);
-    private readonly Lazy<string> _machineId = new(SchoolMS.Licensing.MachineId.ForThisComputer, LazyThreadSafetyMode.ExecutionAndPublication);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public LicenseStatus Status => _state.Status;
-    public int MaxStudents => _state.License?.MaxStudents ?? 0;
-    public DateOnly? ExpiresOn => _state.License?.ExpiresAt;
+    /// <summary>The licence's limit; no limit during the trial.</summary>
+    public int MaxStudents => _state.License?.MaxStudents ?? (IsTrial ? int.MaxValue : 0);
+    public DateOnly? ExpiresOn => _state.License?.ExpiresAt ?? _state.TrialEnds;
     public string? SchoolName => _state.License?.SchoolName;
     public string? Message => _state.Message;
-    public string MachineId => _machineId.Value;
     public LicenseData? Current => _state.License;
+    public bool IsTrial => _state.TrialEnds is not null;
+    public DateOnly? TrialEndsOn => _state.TrialEnds;
 
     /// <summary>A genuine licence (also once expired) grants its own modules; otherwise all stay visible, read-only.</summary>
     public IReadOnlySet<string> Modules => _state is { Status: LicenseStatus.Valid or LicenseStatus.ExpiringSoon or LicenseStatus.Expired, License: { } l }
@@ -54,8 +56,14 @@ public sealed class FileLicenseService(
                     return;
                 }
             }
+            if (signed is null)
+            {
+                var (trial, ends) = await EvaluateTrialAsync(ct);
+                Set(new Snapshot(trial.Status, trial.Message, null, ends));
+                return;
+            }
             var result = await EvaluateAsync(signed, ct);
-            Set(new Snapshot(result.Status, result.Message, signed?.License));
+            Set(new Snapshot(result.Status, result.Message, signed.License));
         }
         finally
         {
@@ -87,33 +95,50 @@ public sealed class FileLicenseService(
         return new ActivationResult(true, $"Activated for {signed.License.SchoolName} until {signed.License.ExpiresAt:dd MMM yyyy}.");
     }
 
-    private async Task<LicenseEvaluation> EvaluateAsync(SignedLicense? signed, CancellationToken ct)
+    private async Task<LicenseEvaluation> EvaluateAsync(SignedLicense signed, CancellationToken ct)
     {
         var today = clock.Today;
-        var lastSeen = await LastSeenAsync(today, ct);
-        var valid = signed is not null && LicenseVerifier.IsSignatureValid(signed, publicKey?.Pem);
-        return LicenseEvaluator.Evaluate(signed, valid, MachineId, today, lastSeen);
+        var (lastSeen, _) = await StateAsync(today, ct);
+        var valid = LicenseVerifier.IsSignatureValid(signed, publicKey?.Pem);
+        return LicenseEvaluator.Evaluate(signed, valid, today, lastSeen);
     }
 
-    /// <summary>Reads the last date seen and moves it forward to today. Never moves it back.</summary>
-    private async Task<DateOnly?> LastSeenAsync(DateOnly today, CancellationToken ct)
+    private async Task<(LicenseEvaluation Result, DateOnly Ends)> EvaluateTrialAsync(CancellationToken ct)
+    {
+        var today = clock.Today;
+        var (lastSeen, started) = await StateAsync(today, ct);
+        // Before the first-run setup there is no database row yet: the trial starts with it.
+        var day1 = started ?? today;
+        return (LicenseEvaluator.EvaluateTrial(day1, today, lastSeen), LicenseEvaluator.TrialLastDay(day1));
+    }
+
+    /// <summary>
+    /// Reads the last date seen and moves it forward to today (never back), and the trial's first day (set the first
+    /// time). Returns the last date seen before today's visit.
+    /// </summary>
+    private async Task<(DateOnly? LastSeen, DateOnly? TrialStarted)> StateAsync(DateOnly today, CancellationToken ct)
     {
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            if (!scope.ServiceProvider.GetRequiredService<ICurrentSchool>().IsConfigured) return null;
+            if (!scope.ServiceProvider.GetRequiredService<ICurrentSchool>().IsConfigured) return (null, null);
             await using var db = scope.ServiceProvider.GetRequiredService<AppDbContextFactory>().CreateDbContext();
             var state = await db.LicenseStates.FirstOrDefaultAsync(ct);
             var previous = state?.LastSeenOn;
-            if (state is null) db.LicenseStates.Add(new LicenseState { LastSeenOn = today });
-            else if (today > state.LastSeenOn) state.LastSeenOn = today;
+            if (state is null) db.LicenseStates.Add(state = new LicenseState { LastSeenOn = today, TrialStartedOn = today });
+            else
+            {
+                if (today > state.LastSeenOn) state.LastSeenOn = today;
+                // Databases from before the trial existed: count from the first date SchoolMS recorded.
+                state.TrialStartedOn ??= state.CreatedAt == default ? today : DateOnly.FromDateTime(state.CreatedAt);
+            }
             await db.SaveChangesAsync(ct);
-            return previous;
+            return (previous, state.TrialStartedOn);
         }
         catch (Exception ex) when (ex is DbUpdateException or Npgsql.NpgsqlException or InvalidOperationException)
         {
             logger.LogWarning(ex, "Could not read or update the licence last-seen date");
-            return null;
+            return (null, null);
         }
     }
 
@@ -126,7 +151,9 @@ public sealed class FileLicenseService(
         if (!_logged || previous.Status != next.Status || previous.Message != next.Message)
         {
             _logged = true;
-            if (next.Status is LicenseStatus.Valid or LicenseStatus.ExpiringSoon)
+            if (next.TrialEnds is { } ends && next.Status is LicenseStatus.Valid or LicenseStatus.ExpiringSoon)
+                logger.LogInformation("Free trial: all modules until {Ends}", ends);
+            else if (next.Status is LicenseStatus.Valid or LicenseStatus.ExpiringSoon)
                 logger.LogInformation("Licence status: {Status}, {School}, until {Expires}", next.Status, next.License?.SchoolName, next.License?.ExpiresAt);
             else
                 logger.LogWarning("Licence status: {Status}. {Message}", next.Status, next.Message);

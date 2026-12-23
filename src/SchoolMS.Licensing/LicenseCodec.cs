@@ -55,7 +55,6 @@ public static class LicenseCodec
     private static LicenseData Normalise(LicenseData l) => l with
     {
         SchoolName = l.SchoolName?.Trim() ?? "",
-        MachineId = MachineId.Normalise(l.MachineId),
         Edition = l.Edition?.Trim() ?? "",
         Features = (l.Features ?? []).Select(f => f.Trim()).Where(f => f.Length > 0).ToArray(),
     };

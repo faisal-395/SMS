@@ -2,6 +2,14 @@
 
 @switch (License.Status)
 {
+    case LicenseStatus.Valid or LicenseStatus.ExpiringSoon when License.IsTrial:
+        <MudAlert Severity="@(License.Status == LicenseStatus.ExpiringSoon ? Severity.Warning : Severity.Info)" Dense Square Class="license-banner">
+            <b>Free trial</b> until @License.TrialEndsOn?.ToString("dd MMM yyyy"): every module, no limits. Contact your SchoolMS vendor for a licence.
+            <AuthorizeView Policy="@Permissions.Admin.License">
+                <MudLink Href="/admin/license" Class="ml-2" Color="Color.Inherit"><u>Install licence</u></MudLink>
+            </AuthorizeView>
+        </MudAlert>
+        break;
     case LicenseStatus.ExpiringSoon:
         <MudAlert Severity="Severity.Warning" Dense Square Class="license-banner">
             Your SchoolMS licence expires on @License.ExpiresOn?.ToString("dd MMM yyyy"). Please contact your vendor to renew.

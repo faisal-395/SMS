@@ -50,19 +50,43 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
         return (service, clock, paths);
     }
 
-    private string Licence(FileLicenseService service, DateOnly expires, string? machine = null) =>
-        LicenseCodec.Write(LicenseRulesTests.Sign(LicenseRulesTests.Data(machine ?? service.MachineId, expires: expires), _key).Signed);
+    private string Licence(DateOnly expires) =>
+        LicenseCodec.Write(LicenseRulesTests.Sign(LicenseRulesTests.Data(expires: expires), _key).Signed);
 
     [Fact]
-    public async Task Without_a_licence_file_the_app_is_read_only()
+    public async Task Without_a_licence_file_the_15_day_trial_runs_then_the_app_is_read_only()
     {
-        var (service, _, _) = await CreateAsync();
+        var (service, clock, _) = await CreateAsync();
+        ILicenseService license = service;
         await service.RefreshAsync();
-        service.Status.Should().Be(LicenseStatus.Invalid);
-        ((ILicenseService)service).IsReadOnly.Should().BeTrue();
-        service.Message.Should().Be("SchoolMS is not activated on this computer.");
-        service.MaxStudents.Should().Be(0);
-        ((ILicenseService)service).Modules.Should().BeEquivalentTo(LicenseModules.All, "nothing is hidden while read-only");
+        (service.Status, license.IsTrial, license.TrialEndsOn, license.IsReadOnly).Should().Be((LicenseStatus.Valid, true, new DateOnly(2027, 1, 1), false));
+        service.MaxStudents.Should().Be(int.MaxValue, "no student limit in the trial");
+        license.Modules.Should().BeEquivalentTo(LicenseModules.All, "every module can be tried");
+
+        // The start date is stored: later checks count from it.
+        clock.UtcNow = new DateTime(2026, 12, 30, 5, 0, 0, DateTimeKind.Utc);
+        await service.RefreshAsync();
+        (service.Status, license.TrialEndsOn).Should().Be((LicenseStatus.ExpiringSoon, new DateOnly(2027, 1, 1)));
+
+        clock.UtcNow = new DateTime(2027, 1, 2, 5, 0, 0, DateTimeKind.Utc);
+        await service.RefreshAsync();
+        (service.Status, license.IsTrial, license.IsReadOnly).Should().Be((LicenseStatus.Expired, true, true));
+        service.Message.Should().Contain("trial ended on 01 Jan 2027");
+        license.Modules.Should().BeEquivalentTo(LicenseModules.All, "nothing is hidden while read-only");
+
+        // A licence ends the trial.
+        (await service.ActivateAsync(Licence(new(2027, 12, 31)))).Success.Should().BeTrue();
+        (service.Status, license.IsTrial, license.TrialEndsOn, service.MaxStudents).Should().Be((LicenseStatus.Valid, false, null, 800));
+    }
+
+    [Fact]
+    public async Task A_licence_works_on_any_computer()
+    {
+        var (first, _, _) = await CreateAsync();
+        var (second, _, _) = await CreateAsync();
+        var text = Licence(new(2027, 12, 31));
+        (await first.ActivateAsync(text)).Success.Should().BeTrue();
+        (await second.ActivateAsync(text)).Success.Should().BeTrue("licences are not tied to a computer");
     }
 
     [Fact]
@@ -71,12 +95,10 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
         var (service, _, paths) = await CreateAsync();
 
         (await service.ActivateAsync("rubbish")).Should().Be(new ActivationResult(false, "This is not a SchoolMS licence file."));
-        (await service.ActivateAsync(Licence(service, new(2027, 12, 31), machine: "AAAA-BBBB-CCCC-DDDD")))
-            .Message.Should().Be("The licence was issued for a different computer.");
-        (await service.ActivateAsync(Licence(service, new(2026, 12, 1)))).Success.Should().BeFalse("it has already expired");
+        (await service.ActivateAsync(Licence(new(2026, 12, 1)))).Success.Should().BeFalse("it has already expired");
         File.Exists(paths.LicenseFile).Should().BeFalse();
 
-        var result = await service.ActivateAsync(Licence(service, new(2027, 12, 31)));
+        var result = await service.ActivateAsync(Licence(new(2027, 12, 31)));
         result.Should().Be(new ActivationResult(true, "Activated for Al-Noor Model School until 31 Dec 2027."));
         File.Exists(paths.LicenseFile).Should().BeTrue();
         (service.Status, service.MaxStudents, service.ExpiresOn, service.SchoolName).Should().Be((LicenseStatus.Valid, 800, new DateOnly(2027, 12, 31), "Al-Noor Model School"));
@@ -88,7 +110,7 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
     public async Task Expiry_and_a_damaged_file_are_noticed_on_refresh()
     {
         var (service, clock, paths) = await CreateAsync();
-        (await service.ActivateAsync(Licence(service, new(2027, 1, 10)))).Success.Should().BeTrue();
+        (await service.ActivateAsync(Licence(new(2027, 1, 10)))).Success.Should().BeTrue();
         service.Status.Should().Be(LicenseStatus.ExpiringSoon);
 
         clock.UtcNow = new DateTime(2027, 1, 11, 5, 0, 0, DateTimeKind.Utc);
@@ -106,7 +128,7 @@ public class FileLicenseServiceTests(PostgresDatabase database) : IClassFixture<
     public async Task The_last_seen_date_is_kept_in_the_database_and_catches_a_clock_turned_back()
     {
         var (service, clock, _) = await CreateAsync();
-        (await service.ActivateAsync(Licence(service, new(2027, 12, 31)))).Success.Should().BeTrue();
+        (await service.ActivateAsync(Licence(new(2027, 12, 31)))).Success.Should().BeTrue();
         clock.UtcNow = new DateTime(2027, 3, 1, 5, 0, 0, DateTimeKind.Utc);
         await service.RefreshAsync();
         service.Status.Should().Be(LicenseStatus.Valid);

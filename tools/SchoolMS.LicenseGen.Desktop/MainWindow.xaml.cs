@@ -43,6 +43,9 @@ public partial class MainWindow : Window
         if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) ViewModel.CheckFile(files[0]);
     }
 
+    /// <summary>Keeps the newest build output in view.</summary>
+    private void OnBuildLogChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => BuildLogBox.ScrollToEnd();
+
     private void OnRegisterDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ViewModel.RenewCommand.CanExecute(null)) ViewModel.RenewCommand.Execute(null);

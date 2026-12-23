@@ -21,14 +21,11 @@ public sealed class UnlimitedLicenseService(string? devModules = null) : ILicens
             .ToHashSet();
     }
 
-    private readonly Lazy<string> _machineId = new(SchoolMS.Licensing.MachineId.ForThisComputer);
-
     public LicenseStatus Status => LicenseStatus.Valid;
     public int MaxStudents => int.MaxValue;
     public DateOnly? ExpiresOn => null;
     public string? SchoolName => null;
     public string? Message => null;
-    public string MachineId => _machineId.Value;
     public LicenseData? Current => null;
     public Task RefreshAsync(CancellationToken ct = default) => Task.CompletedTask;
 

@@ -10,7 +10,7 @@ namespace SchoolMS.Tests.Licensing;
 public sealed class LicenseModuleTests
 {
     private static LicenseData Licence(params string[] features) =>
-        new("Test School", "7K2M-QX9D-4HTR-B8NW", "Standard", 500, new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1), features);
+        new("Test School", "Standard", 500, new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1), features);
 
     [Fact]
     public void Packages_build_on_each_other_and_are_recognised_from_their_modules()

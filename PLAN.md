@@ -179,6 +179,7 @@ Entities: `Staff`, `StaffAttendance`, `SalaryComponent`, `SalarySlip`.
 - [x] LicenseGen console app: `licensegen --school "ABC School" --machine XXXX --expires 2027-12-31 --max-students 800 --key path/to/private.pem`.
 - [x] LicenseGen desktop app (`tools/SchoolMS.LicenseGen.Desktop`, WPF, added on request, same design as the POS License Manager): packages and module tick boxes, issue / renew / check licences, register of schools, automatic DPAPI-protected signing key with backup/import; its own offline installer (`installer/licensegen.iss`, `build/build-installers.ps1`).
 - [x] Licence modules (added on request): `attendance`, `exams`, `sms`, `payroll` in the licence's `features`; packages Basic / Standard / Pro. Unlicensed modules lose their permissions (menu, pages, services); without a genuine licence all stay visible read-only.
+- [x] Licences without a computer ID, 15-day free trial from the first start (all modules, then read-only), and a Build installer tab in the generator: trial installer or one school's installer with its licence inside (added on request).
 
 ### Backup & restore
 - [x] Background service: daily `pg_dump` (custom format) to `backups/`, keeping the last 30, plus an optional second path (USB / D drive).

@@ -1,9 +1,11 @@
 namespace SchoolMS.Licensing;
 
-/// <summary>The signed contents of a licence file.</summary>
+/// <summary>
+/// The signed contents of a licence file. It is not tied to a computer (like the POS licences): it works in whichever
+/// SchoolMS it is installed in, so it can also be put inside a school's installer.
+/// </summary>
 public sealed record LicenseData(
     string SchoolName,
-    string MachineId,
     string Edition,
     int MaxStudents,
     DateOnly IssuedAt,

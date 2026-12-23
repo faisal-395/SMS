@@ -16,7 +16,6 @@ public sealed class LicenseGeneratorTests : IDisposable
     private static LicenseRequest ValidRequest() => new()
     {
         SchoolName = "Iqra Public School, Multan",
-        MachineId = "7k2m qx9d 4htr b8nw",
         MaxStudents = 800,
         IssuedAt = new DateOnly(2026, 12, 22),
         ExpiresAt = new DateOnly(2027, 12, 21),
@@ -29,7 +28,6 @@ public sealed class LicenseGeneratorTests : IDisposable
         var key = LicenseKeys.Create();
         var signed = LicenseIssuer.Issue(ValidRequest(), key);
 
-        signed.License.MachineId.Should().Be("7K2M-QX9D-4HTR-B8NW");
         signed.License.Features.Should().Equal("attendance", "sms");
         signed.License.Edition.Should().Be(LicensePackages.Custom);
         var check = LicenseChecker.Check(LicenseCodec.Write(signed), key.PublicPem);
@@ -50,15 +48,13 @@ public sealed class LicenseGeneratorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", "7K2M-QX9D-4HTR-B8NW", 800, "school name")]
-    [InlineData("ABC", "7K2M-QX9D-4HTR", 800, "computer ID")]
-    [InlineData("ABC", "7K2M-QX9D-4HTR-B8N!", 800, "computer ID")]
-    [InlineData("ABC", "7K2M-QX9D-4HTR-B8NW", 0, "Maximum students")]
-    public void Invalid_requests_are_refused(string school, string machine, int max, string expected)
+    [InlineData("", 800, "school name")]
+    [InlineData("ABC", 0, "Maximum students")]
+    [InlineData("ABC", 100_001, "Maximum students")]
+    public void Invalid_requests_are_refused(string school, int max, string expected)
     {
         var request = ValidRequest();
         request.SchoolName = school;
-        request.MachineId = machine;
         request.MaxStudents = max;
 
         request.Validate().Should().ContainSingle().Which.Should().Contain(expected);
@@ -217,7 +213,6 @@ public sealed class LicenseGeneratorTests : IDisposable
         register.List().Should().HaveCount(2);
         register.Search("multan").Should().ContainSingle().Which.License.SchoolName.Should().Be("Iqra Public School, Multan");
         register.Search("03001234567").Should().ContainSingle();
-        register.Search("7k2mqx9d").Should().HaveCount(2);
         register.Search(null)[0].Id.Should().Be(renewal.Id, "newest first");
         renewal.Status(new DateOnly(2026, 12, 22)).Should().Be("Expires in 14 d");
         renewal.Status(new DateOnly(2027, 2, 1)).Should().Be("Expired");
@@ -227,5 +222,64 @@ public sealed class LicenseGeneratorTests : IDisposable
 
         register.Remove([renewal.Id]).Should().Be(1);
         register.List().Should().ContainSingle();
+    }
+}
+
+/// <summary>The Build installer tab's plan (the commands are checked, not run: they need Windows).</summary>
+public sealed class InstallerBuilderTests
+{
+    private static readonly string Repo = FindRepo();
+
+    private static string FindRepo() =>
+        AppProjectKey.FindRepository(AppContext.BaseDirectory) ?? throw new InvalidOperationException("Run the tests from the SchoolMS source.");
+
+    private static IssuedLicense School(KeyPair key) => new()
+    {
+        License = new LicenseData("Iqra Public School, Multan", "Standard", 800, new(2026, 12, 22), new(2027, 12, 21), ["attendance", "exams"]),
+        Text = "{}",
+        KeyId = key.KeyId,
+    };
+
+    [Fact]
+    public void A_trial_installer_is_a_release_build_with_the_vendor_key_then_inno_setup()
+    {
+        var key = LicenseKeys.Create();
+        var o = new InstallerOptions { RepositoryRoot = Repo, Version = "1.2.0", Key = key, OutputDirectory = "/out" };
+        var steps = InstallerBuilder.Plan(o);
+
+        steps.Select(s => s.Title).Should().HaveCount(2, "no tests unless asked");
+        steps[0].FileName.Should().Be("powershell.exe");
+        steps[0].Arguments.Should().ContainInOrder("-File", Path.Combine(Repo, "build", "publish.ps1"), "-Version", "1.2.0", "-PublicKeyFile", InstallerBuilder.PublicKeyFile(o));
+        steps[1].Arguments.Should().Contain("/DAppVersion=1.2.0").And.NotContain(a => a.StartsWith("/DLicenseFile", StringComparison.Ordinal));
+        steps[1].Arguments[^1].Should().Be(Path.Combine(Repo, "installer", "setup.iss"));
+    }
+
+    [Fact]
+    public void A_school_installer_carries_the_licence_and_the_school_name()
+    {
+        var key = LicenseKeys.Create();
+        var o = new InstallerOptions { RepositoryRoot = Repo, Version = "1.2.0", Key = key, OutputDirectory = "/out", License = School(key), RunTests = true };
+        var steps = InstallerBuilder.Plan(o);
+
+        steps[0].Title.Should().Be("Run tests");
+        steps[^1].Arguments.Should().Contain([$"/DLicenseFile={InstallerBuilder.LicenseFile(o)}", "/DOutputSuffix=-iqra-public-school-multan", "/DSchoolName=Iqra Public School, Multan"]);
+        InstallerBuilder.Suffix(null).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Problems_are_reported_in_plain_words()
+    {
+        var key = LicenseKeys.Create();
+        var o = new InstallerOptions
+        {
+            RepositoryRoot = Path.GetTempPath(), Version = "1.2", Key = key, OutputDirectory = "/out", IsccPath = "/nowhere/ISCC.exe",
+            License = School(LicenseKeys.Create()), PostgresInstaller = "/nowhere/pg.exe",
+        };
+        var problems = InstallerBuilder.Validate(o);
+        problems.Should().Contain(p => p.Contains("source folder", StringComparison.Ordinal))
+            .And.Contain(p => p.Contains("1.2.3", StringComparison.Ordinal))
+            .And.Contain(p => p.Contains("Inno Setup", StringComparison.Ordinal))
+            .And.Contain(p => p.Contains("PostgreSQL installer not found", StringComparison.Ordinal))
+            .And.Contain(p => p.Contains("older key", StringComparison.Ordinal));
     }
 }

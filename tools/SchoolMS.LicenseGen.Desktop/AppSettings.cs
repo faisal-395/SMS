@@ -11,6 +11,10 @@ public sealed class AppSettings
     public string? SourceFolder { get; set; }
     /// <summary>Where "Save .lic…" opened last.</summary>
     public string? SaveFolder { get; set; }
+    /// <summary>Build installer tab: last version, output folder and PostgreSQL installer.</summary>
+    public string? InstallerVersion { get; set; }
+    public string? InstallerOutputFolder { get; set; }
+    public string? PostgresInstaller { get; set; }
 
     public static AppSettings Load(VendorPaths paths)
     {

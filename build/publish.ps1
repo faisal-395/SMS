@@ -2,15 +2,26 @@
 #   1. dotnet publish (Release, win-x64, self-contained, no PDBs)
 #   2. Obfuscar on Domain, Application, Infrastructure and Licensing
 #   3. copies the obfuscated DLLs over the published ones
-# Usage (from the repo root, on Windows):  pwsh build/publish.ps1
+# Usage (from the repo root, on Windows):  pwsh build/publish.ps1 [-Version 1.0.0] [-PublicKeyFile <vendor public.pem>]
+#   (Windows PowerShell 5.1 works too; the licence generator's "Build installer" tab runs it that way.)
 # Then build the installer:                 ISCC installer/setup.iss
+param(
+    [string] $Version = '1.0.0',
+    # Embed this public key instead of src/SchoolMS.Licensing/Keys/public.pem.
+    [string] $PublicKeyFile = ''
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $publish = Join-Path $root 'publish/win-x64'
 $obf = Join-Path $root 'publish/obfuscated'
 
 Remove-Item $publish, $obf -Recurse -Force -ErrorAction SilentlyContinue
-dotnet publish (Join-Path $root 'src/SchoolMS.Web') -p:PublishProfile=win-x64
+$publishArgs = @((Join-Path $root 'src/SchoolMS.Web'), '-p:PublishProfile=win-x64', "-p:Version=$Version")
+if ($PublicKeyFile) {
+    if (-not (Test-Path $PublicKeyFile)) { throw "Public key not found: $PublicKeyFile" }
+    $publishArgs += "-p:LicensePublicKeyFile=$((Resolve-Path $PublicKeyFile).Path)"
+}
+dotnet publish @publishArgs
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
 dotnet tool restore

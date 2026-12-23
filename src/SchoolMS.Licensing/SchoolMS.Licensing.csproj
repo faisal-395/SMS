@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- The vendor's PUBLIC key. The licence generator's "Build installer" passes its own with -p:LicensePublicKeyFile=...;
+         otherwise Keys\public.pem is used ("Put my key into SchoolMS" writes it). The private key never enters the repo. -->
+    <LicensePublicKeyFile Condition="'$(LicensePublicKeyFile)' == ''">Keys\public.pem</LicensePublicKeyFile>
+  </PropertyGroup>
   <ItemGroup>
-    <!-- The vendor's PUBLIC key. Replace it with the one printed by `licensegen keygen`; the private key never enters the repo. -->
-    <EmbeddedResource Include="Keys\public.pem" LogicalName="SchoolMS.Licensing.public.pem" />
+    <EmbeddedResource Include="$(LicensePublicKeyFile)" LogicalName="SchoolMS.Licensing.public.pem" />
   </ItemGroup>
 
 </Project>

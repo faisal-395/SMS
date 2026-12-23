@@ -31,7 +31,7 @@ if (-not $SkipSchool) {
     if (-not (Test-Path $pg)) {
         throw "Missing $pg. Download the PostgreSQL 16 Windows x86-64 installer once and save it under that name (see installer\redist\README.md). It is packed into the school installer so schools need no internet."
     }
-    & (Join-Path $PSScriptRoot 'publish.ps1')
+    & (Join-Path $PSScriptRoot 'publish.ps1') -Version $Version
     & $iscc "/DAppVersion=$Version" (Join-Path $root 'installer\setup.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Building the school installer failed.' }
 }

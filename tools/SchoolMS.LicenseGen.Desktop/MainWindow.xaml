@@ -28,12 +28,13 @@
               <Button Content="Copy licence" Command="{Binding CopySelectedCommand}"/>
               <Button Content="Copy WhatsApp message" Command="{Binding MessageSelectedCommand}"/>
               <Button Content="Save .lic…" Command="{Binding SaveSelectedCommand}"/>
+              <Button Content="Build installer…" Command="{Binding InstallerForSelectedCommand}" ToolTip="Make a SchoolMS installer with this licence inside"/>
               <Button Content="Export CSV…" Command="{Binding ExportRegisterCommand}"/>
               <Button Content="Delete" Foreground="#B42318" ToolTip="Remove the selected licence(s) from your list (Ctrl/Shift-click to pick several, or press Delete)"
                       Command="{Binding DeleteLicencesCommand}" CommandParameter="{Binding SelectedItems, ElementName=RegisterGrid}"/>
             </WrapPanel>
             <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="Search"/>
-            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" ToolTip="School, contact, phone, city, computer ID or licence id"/>
+            <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" ToolTip="School, contact, phone, city or licence id"/>
           </DockPanel>
           <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="#475467" Text="{Binding RegisterSummary}"/>
           <DataGrid x:Name="RegisterGrid" ItemsSource="{Binding Register}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" IsReadOnly="True"
@@ -86,9 +87,8 @@
                     <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Phone"/><TextBox Text="{Binding Phone}"/></StackPanel>
                     <StackPanel Grid.Column="4"><TextBlock Style="{StaticResource Label}" Text="City"/><TextBox Text="{Binding City}"/></StackPanel>
                   </Grid>
-                  <TextBlock Style="{StaticResource Label}" Text="Computer ID * (from the school's PC)"/>
-                  <TextBox Text="{Binding MachineId, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="16" CharacterCasing="Upper"/>
-                  <TextBlock Style="{StaticResource Hint}" Text="{Binding MachineHint}"/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                             Text="The licence is not tied to one computer: it works in any SchoolMS. Send it as a file, or put it inside the school's installer (Build installer tab)."/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Card}">
@@ -186,12 +186,13 @@
                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource H}" Text="Licence ready — send it to the school"/>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#0B6E4F" FontWeight="SemiBold" Text="{Binding LastSummary}"/>
                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,4,0,6"
-                           Text="Send the .lic file (or the text). The school opens SchoolMS → Administration → Licence, chooses the file or pastes the text, and clicks Activate. A copy is kept in the data folder and the Licences tab."/>
+                           Text="Send the .lic file (or the text): the school opens SchoolMS → Administration → Licence, chooses the file or pastes the text, and clicks Activate. Or click Build installer… to make an installer with it inside. A copy is kept in the data folder and the Licences tab."/>
                 <WrapPanel DockPanel.Dock="Bottom">
                   <Button Style="{StaticResource Primary}" Content="Save .lic…" Command="{Binding SaveLicenceCommand}"/>
                   <Button Content="Copy licence text" Command="{Binding CopyLicenceCommand}"/>
                   <Button Content="Copy WhatsApp message" Command="{Binding CopyMessageCommand}"/>
                   <Button Content="Show file" Command="{Binding ShowLicenceFileCommand}"/>
+                  <Button Content="Build installer…" Command="{Binding InstallerForLastCommand}" ToolTip="Make a SchoolMS installer with this licence inside"/>
                 </WrapPanel>
                 <TextBox Text="{Binding LastIssued.Text, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
@@ -283,6 +284,118 @@
             </Border>
           </StackPanel>
         </ScrollViewer>
+      </TabItem>
+
+      <!-- 4: Build installer -->
+      <TabItem Header="  Build installer  ">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="11*" MinWidth="480"/>
+            <ColumnDefinition Width="9*" MinWidth="340"/>
+          </Grid.ColumnDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+            <StackPanel>
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource H}" Text="Which installer?"/>
+                  <RadioButton Margin="0,4" IsChecked="{Binding TrialInstaller}" GroupName="Kind">
+                    <StackPanel>
+                      <TextBlock FontSize="15" Text="Trial installer (any school)"/>
+                      <TextBlock Style="{StaticResource Hint}" Text="SchoolMS works fully for 15 days from the first start, then becomes read-only until a licence is installed."/>
+                    </StackPanel>
+                  </RadioButton>
+                  <RadioButton Margin="0,4" IsChecked="{Binding SchoolInstaller}" GroupName="Kind">
+                    <StackPanel>
+                      <TextBlock FontSize="15" Text="Installer for one school (licence inside)"/>
+                      <TextBlock Style="{StaticResource Hint}" Text="Already activated after installing: no file to send, nothing to paste."/>
+                    </StackPanel>
+                  </RadioButton>
+                  <ComboBox Margin="26,4,0,0" ItemsSource="{Binding InstallerLicences}" SelectedItem="{Binding InstallerLicence}" IsEnabled="{Binding SchoolInstaller}" MinHeight="30">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock>
+                          <Run Text="{Binding License.SchoolName, Mode=OneWay}" FontWeight="SemiBold"/>
+                          <Run Text="·" Foreground="#667085"/> <Run Text="{Binding License.Edition, Mode=OneWay}"/>
+                          <Run Text="· until" Foreground="#667085"/> <Run Text="{Binding License.ExpiresAt, Mode=OneWay, StringFormat=dd-MMM-yyyy}"/>
+                          <Run Text="{Binding City, Mode=OneWay}" Foreground="#667085"/>
+                        </TextBlock>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Style="{StaticResource Hint}" Margin="26,2,0,0" Text="The newest licence of each school (not expired). Issue one first on the Issue tab if the school is missing."/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource H}" Text="Settings"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource Label}" Text="Version"/>
+                      <TextBox Text="{Binding InstallerVersion, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Style="{StaticResource Label}" Text="Save the installer in"/>
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseOutputCommand}"/>
+                        <TextBox Text="{Binding OutputFolder}"/>
+                      </DockPanel>
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Style="{StaticResource Hint}"><Run Text="File:"/> <Run Text="{Binding InstallerFileName, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
+                  <TextBlock Style="{StaticResource Hint}" Text="Use a higher version for an update: running it on a school PC backs up the database, updates SchoolMS and keeps all data."/>
+
+                  <TextBlock Style="{StaticResource Label}" Margin="0,10,0,0" Text="PostgreSQL 16 installer (packed inside, so schools need no internet)"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Download page" Command="{Binding OpenPostgresPageCommand}"/>
+                    <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowsePostgresCommand}"/>
+                    <TextBox Text="{Binding PostgresInstaller, UpdateSourceTrigger=PropertyChanged}"/>
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource Hint}" Text="{Binding PostgresStatus}"/>
+
+                  <DockPanel Margin="0,10,0,0">
+                    <Button DockPanel.Dock="Right" Content="Get Inno Setup" Command="{Binding OpenInnoPageCommand}"/>
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding InnoStatus}"/>
+                  </DockPanel>
+                  <TextBlock TextWrapping="Wrap" Margin="0,4,0,0"><Run Text="SchoolMS source:"/> <Run Text="{Binding SourceFolder, Mode=OneWay, TargetNullValue='not chosen — see Signing key'}"/></TextBlock>
+                  <TextBlock Style="{StaticResource Hint}" Text="The .NET SDK must be installed on this PC (as for Visual Studio). Your signing key is built in automatically."/>
+                  <CheckBox Margin="0,8,0,0" IsChecked="{Binding RunTests}" Content="Run the tests first (slower; needs PostgreSQL on this PC)"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <DockPanel Grid.Column="1">
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
+              <StackPanel>
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button Content="Cancel" Command="{Binding CancelBuildCommand}"/>
+                  <Button Content="Show installer" Command="{Binding OpenOutputCommand}"/>
+                  <Button Style="{StaticResource Primary}" Content="Build installer" Command="{Binding BuildInstallerCommand}"/>
+                </WrapPanel>
+                <ProgressBar Height="6" Margin="4,6,4,4" IsIndeterminate="{Binding IsBuilding}"/>
+                <TextBlock TextWrapping="Wrap" Text="{Binding BuildStatus}">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="#B42318"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding BuildOk}" Value="True"><Setter Property="Foreground" Value="#0B6E4F"/></DataTrigger>
+                        <DataTrigger Binding="{Binding IsBuilding}" Value="True"><Setter Property="Foreground" Value="#1E5AA8"/></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource H}" Text="Build log"/>
+                <TextBox x:Name="BuildLogBox" Text="{Binding BuildLog, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+                         TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                         TextChanged="OnBuildLogChanged"/>
+              </DockPanel>
+            </Border>
+          </DockPanel>
+        </Grid>
       </TabItem>
     </TabControl>
   </DockPanel>

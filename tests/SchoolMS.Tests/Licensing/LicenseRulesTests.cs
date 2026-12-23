@@ -5,7 +5,6 @@ namespace SchoolMS.Tests.Licensing;
 
 public class LicenseRulesTests
 {
-    private const string Machine = "7K2M-QX9D-4HTR-B8NW";
     private static readonly DateOnly Today = new(2026, 12, 18);
 
     internal static (SignedLicense Signed, string PublicPem) Sign(LicenseData data, ECDsa? key = null)
@@ -15,11 +14,11 @@ public class LicenseRulesTests
         return (new SignedLicense(data, k.SignData(LicenseCodec.PayloadBytes(data), HashAlgorithmName.SHA256)), k.ExportSubjectPublicKeyInfoPem());
     }
 
-    internal static LicenseData Data(string machine = Machine, DateOnly? expires = null, DateOnly? issued = null, int max = 800) =>
-        new("Al-Noor Model School", machine, "Standard", max, issued ?? new(2026, 1, 1), expires ?? new(2027, 12, 31), ["sms"]);
+    internal static LicenseData Data(DateOnly? expires = null, DateOnly? issued = null, int max = 800) =>
+        new("Al-Noor Model School", "Standard", max, issued ?? new(2026, 1, 1), expires ?? new(2027, 12, 31), ["sms"]);
 
     private static LicenseEvaluation Evaluate(LicenseData data, DateOnly? today = null, DateOnly? lastSeen = null, bool valid = true) =>
-        LicenseEvaluator.Evaluate(new SignedLicense(data, []), valid, Machine, today ?? Today, lastSeen);
+        LicenseEvaluator.Evaluate(new SignedLicense(data, []), valid, today ?? Today, lastSeen);
 
     [Fact]
     public void A_signed_licence_survives_a_round_trip_and_reformatting()
@@ -32,8 +31,10 @@ public class LicenseRulesTests
         read.License.Should().BeEquivalentTo(signed.License);
         LicenseVerifier.IsSignatureValid(read, pem).Should().BeTrue();
 
-        // Whitespace, a BOM and a lower-case machine ID do not break the signature.
-        var reformatted = "\uFEFF  " + text.Replace("\n", "\r\n").Replace(Machine, Machine.ToLowerInvariant()) + "\n";
+        text.Should().NotContain("machine", "a licence is not tied to a computer");
+
+        // Whitespace and a BOM do not break the signature.
+        var reformatted = "\uFEFF  " + text.Replace("\n", "\r\n") + "\n";
         LicenseVerifier.IsSignatureValid(LicenseCodec.Read(reformatted), pem).Should().BeTrue();
     }
 
@@ -71,9 +72,8 @@ public class LicenseRulesTests
     [Fact]
     public void Status_follows_the_rules()
     {
-        LicenseEvaluator.Evaluate(null, false, Machine, Today, null).Status.Should().Be(LicenseStatus.Invalid);
+        LicenseEvaluator.Evaluate(null, false, Today, null).Status.Should().Be(LicenseStatus.Invalid);
         Evaluate(Data(), valid: false).Status.Should().Be(LicenseStatus.Invalid);
-        Evaluate(Data(machine: "AAAA-BBBB-CCCC-DDDD")).Should().Be(new LicenseEvaluation(LicenseStatus.Invalid, "The licence was issued for a different computer."));
         Evaluate(Data()).Should().Be(new LicenseEvaluation(LicenseStatus.Valid, null));
 
         Evaluate(Data(expires: Today.AddDays(31))).Status.Should().Be(LicenseStatus.Valid);
@@ -96,13 +96,25 @@ public class LicenseRulesTests
     }
 
     [Fact]
-    public void Machine_id_is_a_short_stable_readable_code()
+    public void The_trial_lasts_15_days_from_the_first_start()
     {
-        var a = MachineId.FromComponents(["BSN12345", "S3Z9NX0K", "4c4c4544-0042"]);
-        a.Should().MatchRegex("^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$");
-        MachineId.FromComponents(["bsn12345 ", "S3Z9NX0K", "4C4C4544-0042"]).Should().Be(a, "case and spaces do not matter");
-        MachineId.FromComponents(["BSN12346", "S3Z9NX0K", "4c4c4544-0042"]).Should().NotBe(a);
-        MachineId.Normalise(" 7k2m-qxod-4htr-b8nw ").Should().Be("7K2M-QX0D-4HTR-B8NW", "O is read as zero");
-        MachineId.ForThisComputer().Should().Be(MachineId.ForThisComputer());
+        var day1 = new DateOnly(2026, 12, 1);
+        LicenseEvaluator.TrialLastDay(day1).Should().Be(new DateOnly(2026, 12, 15));
+        LicenseEvaluator.EvaluateTrial(day1, day1, null).Should().Be(new LicenseEvaluation(LicenseStatus.Valid, null));
+        LicenseEvaluator.EvaluateTrial(day1, new(2026, 12, 10), null).Status.Should().Be(LicenseStatus.Valid);
+        LicenseEvaluator.EvaluateTrial(day1, new(2026, 12, 11), null).Status.Should().Be(LicenseStatus.ExpiringSoon, "the last 5 days warn");
+        LicenseEvaluator.EvaluateTrial(day1, new(2026, 12, 15), null).Status.Should().Be(LicenseStatus.ExpiringSoon, "day 15 still works");
+        var ended = LicenseEvaluator.EvaluateTrial(day1, new(2026, 12, 16), null);
+        ended.Status.Should().Be(LicenseStatus.Expired);
+        ended.Message.Should().Be("The 15-day trial ended on 15 Dec 2026. Activate a licence to keep saving.");
+    }
+
+    [Fact]
+    public void The_trial_cannot_be_stretched_by_turning_the_clock_back()
+    {
+        var day1 = new DateOnly(2026, 12, 1);
+        LicenseEvaluator.EvaluateTrial(day1, new(2026, 12, 10), lastSeen: new(2026, 12, 20)).Status.Should().Be(LicenseStatus.Invalid);
+        LicenseEvaluator.EvaluateTrial(day1, new(2026, 11, 20), null).Status.Should().Be(LicenseStatus.Invalid, "before the trial started");
+        LicenseEvaluator.EvaluateTrial(day1, new(2026, 11, 30), null).Status.Should().Be(LicenseStatus.Valid, "a day or two is tolerated");
     }
 }

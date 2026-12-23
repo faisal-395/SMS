@@ -41,7 +41,7 @@ public sealed class LicenseRegister(VendorPaths paths)
         return JsonSerializer.Deserialize<List<IssuedLicense>>(File.ReadAllText(paths.Register), Json) ?? [];
     }
 
-    /// <summary>Newest first; matches school, contact, phone, city, computer ID or register id.</summary>
+    /// <summary>Newest first; matches school, contact, phone, city or register id.</summary>
     public IReadOnlyList<IssuedLicense> Search(string? term)
     {
         var all = List().OrderByDescending(l => l.IssuedAtUtc);
@@ -52,8 +52,7 @@ public sealed class LicenseRegister(VendorPaths paths)
                               || (l.ContactName ?? "").Contains(t, StringComparison.OrdinalIgnoreCase)
                               || (l.Phone ?? "").Replace("-", "", StringComparison.Ordinal).Contains(compact, StringComparison.Ordinal)
                               || (l.City ?? "").Contains(t, StringComparison.OrdinalIgnoreCase)
-                              || l.Id.Contains(t, StringComparison.OrdinalIgnoreCase)
-                              || l.License.MachineId.Replace("-", "", StringComparison.Ordinal).Contains(compact, StringComparison.OrdinalIgnoreCase))
+                              || l.Id.Contains(t, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
 
@@ -82,12 +81,12 @@ public sealed class LicenseRegister(VendorPaths paths)
     public string ExportCsv(DateOnly today)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Id,School,Contact,Phone,City,Computer ID,Package,Modules,Max students,Issued,Valid until,Status,Price,Notes,Replaces,Key ID");
+        sb.AppendLine("Id,School,Contact,Phone,City,Package,Modules,Max students,Issued,Valid until,Status,Price,Notes,Replaces,Key ID");
         foreach (var l in List().OrderByDescending(l => l.IssuedAtUtc))
         {
             sb.AppendLine(string.Join(",", new[]
             {
-                l.Id, l.License.SchoolName, l.ContactName ?? "", l.Phone ?? "", l.City ?? "", l.License.MachineId, l.License.Edition,
+                l.Id, l.License.SchoolName, l.ContactName ?? "", l.Phone ?? "", l.City ?? "", l.License.Edition,
                 string.Join(" + ", l.License.Features.Select(LicenseModules.DisplayName)), l.License.MaxStudents.ToString(CultureInfo.InvariantCulture),
                 l.License.IssuedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), l.License.ExpiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 l.Status(today), l.Price?.ToString(CultureInfo.InvariantCulture) ?? "", l.Notes ?? "", l.Replaces ?? "", l.KeyId ?? "",

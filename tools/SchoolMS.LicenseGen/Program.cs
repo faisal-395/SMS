@@ -7,7 +7,7 @@ using SchoolMS.Licensing;
 // Most people use the desktop app instead (tools/SchoolMS.LicenseGen.Desktop); this one is for scripts.
 //
 //   licensegen keygen --private D:\keys\schoolms-private.pem [--public public.pem]
-//   licensegen issue --school "ABC School" --machine 7K2M-QX9D-4HTR-B8NW --expires 2027-12-31 --max-students 800
+//   licensegen issue --school "ABC School" --expires 2027-12-31 --max-students 800
 //                    [--package Basic|Standard|Pro | --modules attendance,exams,sms,payroll] [--key private.pem] [--issued 2026-12-18] [--out abc-school.lic]
 //   Without --key it signs with the desktop app's key (same Windows user) and records the licence in its register.
 //   licensegen verify --file abc-school.lic [--public public.pem]
@@ -75,7 +75,6 @@ internal static class LicenseGenCli
         var request = new LicenseRequest
         {
             SchoolName = Required(o, "school"),
-            MachineId = Required(o, "machine"),
             Modules = modules,
             MaxStudents = int.TryParse(Required(o, "max-students"), out var max) ? max : 0,
             ExpiresAt = Date(Required(o, "expires"), "--expires"),
@@ -91,7 +90,7 @@ internal static class LicenseGenCli
         File.WriteAllText(output, text);
         if (useStore) new LicenseRegister(paths).Add(new IssuedLicense { License = signed.License, Text = text, KeyId = key.KeyId });
         var l = signed.License;
-        Console.WriteLine($"Licence for {l.SchoolName} ({l.MachineId}), {l.Edition}: {LicenseIssuer.ModulesText(l.Features)}, {l.MaxStudents} students, valid until {l.ExpiresAt:dd MMM yyyy}");
+        Console.WriteLine($"Licence for {l.SchoolName}, {l.Edition}: {LicenseIssuer.ModulesText(l.Features)}, {l.MaxStudents} students, valid until {l.ExpiresAt:dd MMM yyyy}");
         Console.WriteLine($"Saved: {Path.GetFullPath(output)}   (signed with key {key.KeyId})");
         return 0;
     }
@@ -101,7 +100,7 @@ internal static class LicenseGenCli
         var publicPem = o.TryGetValue("public", out var p) ? File.ReadAllText(p) : LicenseVerifier.PublicKeyPem;
         var check = LicenseChecker.Check(File.ReadAllText(Required(o, "file")), publicPem);
         if (check.License is not { } l) throw new FormatException(check.Error ?? "Not a licence file.");
-        Console.WriteLine($"{l.SchoolName} · {l.MachineId} · {l.Edition} · {l.MaxStudents} students · {l.IssuedAt:yyyy-MM-dd} → {l.ExpiresAt:yyyy-MM-dd}");
+        Console.WriteLine($"{l.SchoolName} · {l.Edition} · {l.MaxStudents} students · {l.IssuedAt:yyyy-MM-dd} → {l.ExpiresAt:yyyy-MM-dd}");
         Console.WriteLine(check.SignatureValid ? $"Signature: valid (key {LicenseVerifier.KeyId(publicPem)})" : "Signature: INVALID for this key");
         return check.SignatureValid ? 0 : 2;
     }
@@ -135,7 +134,7 @@ internal static class LicenseGenCli
               licensegen keygen --private <file.pem> [--public <public.pem>]
                   Creates your signing key (once). Keep the private key safe and out of the source folder.
 
-              licensegen issue --school "<name>" --machine <XXXX-XXXX-XXXX-XXXX> --expires <yyyy-MM-dd> --max-students <n>
+              licensegen issue --school "<name>" --expires <yyyy-MM-dd> --max-students <n>
                                [--package Basic|Standard|Pro | --modules attendance,exams,sms,payroll]
                                [--key <private.pem>] [--issued <yyyy-MM-dd>] [--out <file.lic>]
                   Signs a licence for one school PC. The computer ID is shown on the school's Activation page.

@@ -1,29 +1,31 @@
 @using Microsoft.AspNetCore.Components.Forms
 @inject ILicenseService License
 @inject ILicenseActivation Activation
-@inject IJSRuntime JS
 @inject ISnackbar Snackbar
 @inject IClock Clock
 
-@* Machine ID, current licence and activation: used on the first-run Activation page and on Administration → Licence. *@
+@* Current licence (or trial) and activation: used on the first-run Activation page and on Administration → Licence. *@
 <MudGrid Spacing="3">
     <MudItem xs="12" md="6">
         <MudPaper Class="pa-4" Style="height:100%">
-            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>1. This computer's ID</b></MudText>
-            <MudText Typo="Typo.body2" Class="muted mb-3">Send this code to your SchoolMS vendor. They will send back a licence file made for this computer only.</MudText>
-            <div class="d-flex align-center gap-2 machine-id-box">
-                <span class="machine-id" id="machine-id">@Activation.MachineId</span>
-                <MudTooltip Text="Copy">
-                    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" OnClick="CopyAsync" aria-label="Copy machine ID" />
-                </MudTooltip>
-            </div>
-
-            <MudDivider Class="my-4" />
             <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Current licence</b></MudText>
             <div class="d-flex align-center gap-2 mb-2">
                 <MudChip T="string" Color="@StatusColor" Icon="@StatusIcon" Variant="Variant.Filled">@StatusText</MudChip>
             </div>
-            @if (License.Message is { } message)
+            @if (License.IsTrial && License.TrialEndsOn is { } trialEnds)
+            {
+                <MudText Typo="Typo.body2" Class="mb-2">
+                    @if (License.IsReadOnly)
+                    {
+                        <span>The free trial ended on <b>@trialEnds.ToString("dd MMM yyyy")</b>. You can still view and print everything. Install a licence to keep saving.</span>
+                    }
+                    else
+                    {
+                        <span>Free trial with every module until <b>@trialEnds.ToString("dd MMM yyyy")</b> (@TrialDaysLeft(trialEnds)). Contact your SchoolMS vendor for a licence before then.</span>
+                    }
+                </MudText>
+            }
+            else if (License.Message is { } message)
             {
                 <MudText Typo="Typo.body2" Class="mb-2">@message</MudText>
             }
@@ -56,7 +58,7 @@
     </MudItem>
     <MudItem xs="12" md="6">
         <MudPaper Class="pa-4" Style="height:100%">
-            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>2. Install the licence</b></MudText>
+            <MudText Typo="Typo.subtitle1" Class="mb-1"><b>Install a licence</b></MudText>
             <MudText Typo="Typo.body2" Class="muted mb-3">Choose the <b>.lic</b> file you received, or paste its contents below.</MudText>
             <MudFileUpload T="IBrowserFile" Accept=".lic,.json,.txt" FilesChanged="FileChosenAsync">
                 <CustomContent>
@@ -101,6 +103,9 @@
 
     private string StatusText => License.Status switch
     {
+        LicenseStatus.Valid when License.IsTrial => "Free trial",
+        LicenseStatus.ExpiringSoon when License.IsTrial => "Trial ending soon",
+        LicenseStatus.Expired when License.IsTrial => "Trial ended · read-only",
         LicenseStatus.Valid => "Active",
         LicenseStatus.ExpiringSoon => "Expiring soon",
         LicenseStatus.Expired => "Expired · read-only",
@@ -113,18 +118,10 @@
         return days >= 0 ? $"({days} days left)" : "";
     }
 
-    private async Task CopyAsync()
+    private string TrialDaysLeft(DateOnly ends)
     {
-        bool ok;
-        try
-        {
-            ok = await JS.InvokeAsync<bool>("schoolms.copyText", Activation.MachineId);
-        }
-        catch (JSException)
-        {
-            ok = false;
-        }
-        Snackbar.Add(ok ? "Machine ID copied." : "Select the code and copy it by hand.", ok ? Severity.Success : Severity.Info);
+        var days = ends.DayNumber - Clock.Today.DayNumber + 1;
+        return days == 1 ? "last day" : $"{days} days left";
     }
 
     private async Task FileChosenAsync(IBrowserFile? file)

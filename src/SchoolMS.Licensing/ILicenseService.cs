@@ -26,6 +26,12 @@ public interface ILicenseService
     /// </summary>
     IReadOnlySet<string> Modules => LicenseModules.All.ToHashSet();
 
+    /// <summary>True while SchoolMS runs on its free trial (no licence activated yet).</summary>
+    bool IsTrial => false;
+
+    /// <summary>Last day of the trial (also once it has ended); null when a licence is installed.</summary>
+    DateOnly? TrialEndsOn => null;
+
     bool HasModule(string module) => Modules.Contains(module);
 
     /// <summary>Re-read and verify the licence (startup, daily, after activation).</summary>

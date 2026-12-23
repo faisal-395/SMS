@@ -3,6 +3,6 @@
 @inject NavigationManager Nav
 
 <PageTitle>Licence · SchoolMS</PageTitle>
-<PageHeader Title="Licence" Subtitle="This computer's ID and the SchoolMS licence. Renew before it expires to keep saving data." Icon="@Icons.Material.Outlined.VerifiedUser" />
+<PageHeader Title="Licence" Subtitle="The SchoolMS licence (or free trial). Renew before it ends to keep saving data." Icon="@Icons.Material.Outlined.VerifiedUser" />
 
 <ActivationPanel OnActivated="@(() => Nav.NavigateTo("/admin/license", forceLoad: true))" />

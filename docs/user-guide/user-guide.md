@@ -49,7 +49,7 @@ Lists open in **Excel** from the green **Excel** button on each report.
 
 ### If something says "read-only"
 
-A red banner across the top means the **licence has expired**. You can still view, search, print and export everything, but you cannot save changes. Ask the administrator to renew the licence (see 2.9).
+A blue banner means SchoolMS is on its **free trial** and shows the last day. A red banner means the **licence or trial has ended**. You can still view, search, print and export everything, but you cannot save changes. Ask the administrator to renew the licence (see 2.9).
 
 ---
 
@@ -59,7 +59,7 @@ The **Admin** user can do everything. A **Principal** can do everything except m
 
 ### 2.1 First-time setup
 
-When SchoolMS is installed, it first asks for the **licence** (see 2.9). Then a short wizard asks for:
+When SchoolMS is installed, a short wizard asks for the following. (SchoolMS starts with a **15-day free trial** unless your installer already contains your licence; see 2.9.)
 
 1. School name, address, phone and logo. These are printed on every voucher and certificate.
 2. The academic session, for example **2026-27, 1 Apr 2026 to 31 Mar 2027**.
@@ -126,10 +126,10 @@ The dashboard shows a yellow warning if there has been no backup for 2 days.
 
 ### 2.9 Licence
 
-Administration → **Licence** shows the licence status, the number of students allowed and the expiry date.
+Administration → **Licence** shows the licence status, the modules included, the number of students allowed and the expiry date.
 
-- To renew, copy the **Machine ID** shown on that page and send it to your SchoolMS supplier.
-- When you receive the new `.lic` file, click **Upload licence file**, or paste its text and click **Activate**.
+- **Free trial:** without a licence, SchoolMS works fully for **15 days** from the day it was installed. A blue banner shows the last day. After that it becomes read-only until a licence is installed.
+- To buy or renew, contact your SchoolMS supplier. They send a `.lic` file. Click **Choose licence file** (or paste its text) and click **Activate**. If your supplier gave you an installer made for your school, the licence is already inside it.
 - You are warned 30 days before expiry. After expiry, SchoolMS becomes **read-only**, but no data is lost.
 
 ---

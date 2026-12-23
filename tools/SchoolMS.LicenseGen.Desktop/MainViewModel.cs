@@ -42,7 +42,6 @@ public sealed record RegisterRow(IssuedLicense Entry, DateOnly Today)
     public string Status => Entry.Status(Today);
     public bool IsExpired => Status == "Expired";
     public bool IsExpiring => Status.StartsWith("Expires", StringComparison.Ordinal);
-    public string Computer => Entry.License.MachineId;
 }
 
 /// <summary>Everything the window shows and does. Dialogs and the clipboard are used directly: this is a small vendor tool.</summary>
@@ -93,9 +92,200 @@ public sealed class MainViewModel : ObservableObject
         NewKeyCommand = new RelayCommand(NewKey);
         OpenDataFolderCommand = new RelayCommand(() => OpenFolder(_paths.Root));
 
+        _installerVersion = _settings.InstallerVersion ?? "1.0.0";
+        _outputFolder = _settings.InstallerOutputFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SchoolMS installers");
+        _postgresInstaller = _settings.PostgresInstaller ?? "";
+        BuildInstallerCommand = new RelayCommand(BuildInstaller, () => !IsBuilding && _key is not null);
+        CancelBuildCommand = new RelayCommand(() => _buildCancel?.Cancel(), () => IsBuilding);
+        BrowseOutputCommand = new RelayCommand(BrowseOutput);
+        BrowsePostgresCommand = new RelayCommand(BrowsePostgres);
+        OpenPostgresPageCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(InstallerBuilder.PostgresDownloadPage) { UseShellExecute = true }));
+        OpenInnoPageCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo("https://jrsoftware.org/isdl.php") { UseShellExecute = true }));
+        OpenOutputCommand = new RelayCommand(() => { if (LastInstaller is not null) ShowInExplorer(LastInstaller); else OpenFolder(OutputFolder); });
+        InstallerForSelectedCommand = new RelayCommand(() => InstallerFor(SelectedRow?.Entry), () => SelectedRow is not null);
+        InstallerForLastCommand = new RelayCommand(() => InstallerFor(LastIssued), () => LastIssued is not null);
+
         LoadKey();
         ClearForm();
         RefreshRegister();
+    }
+
+    // ------------------------------------------------------------------ build installer
+
+    /// <summary>Licences that can go into an installer: the newest per school, current key, not expired.</summary>
+    public ObservableCollection<IssuedLicense> InstallerLicences { get; } = [];
+
+    private bool _trialInstaller = true;
+    /// <summary>True: a 15-day trial installer for any school. False: the chosen school's licence goes inside.</summary>
+    public bool TrialInstaller
+    {
+        get => _trialInstaller;
+        set { if (Set(ref _trialInstaller, value)) { OnPropertyChanged(nameof(SchoolInstaller)); OnPropertyChanged(nameof(InstallerFileName)); } }
+    }
+
+    public bool SchoolInstaller { get => !TrialInstaller; set => TrialInstaller = !value; }
+
+    private IssuedLicense? _installerLicence;
+    public IssuedLicense? InstallerLicence
+    {
+        get => _installerLicence;
+        set { if (Set(ref _installerLicence, value)) OnPropertyChanged(nameof(InstallerFileName)); }
+    }
+
+    private string _installerVersion;
+    public string InstallerVersion
+    {
+        get => _installerVersion;
+        set { if (Set(ref _installerVersion, value)) OnPropertyChanged(nameof(InstallerFileName)); }
+    }
+
+    private string _outputFolder;
+    public string OutputFolder { get => _outputFolder; set => Set(ref _outputFolder, value); }
+
+    private string _postgresInstaller;
+    public string PostgresInstaller { get => _postgresInstaller; set { if (Set(ref _postgresInstaller, value)) OnPropertyChanged(nameof(PostgresStatus)); } }
+
+    private bool _runTests;
+    public bool RunTests { get => _runTests; set => Set(ref _runTests, value); }
+
+    public string InstallerFileName =>
+        $"SchoolMS-Setup-{InstallerVersion}{(TrialInstaller ? "" : InstallerBuilder.Suffix(InstallerLicence))}.exe";
+
+    public string InnoStatus => File.Exists(InstallerBuilder.DefaultIscc())
+        ? "✔ Inno Setup found." : "✘ Inno Setup 6 is not installed. Install it once (free), then reopen this tab.";
+
+    public string PostgresStatus =>
+        !string.IsNullOrWhiteSpace(PostgresInstaller) ? (File.Exists(PostgresInstaller) ? "✔ Will be packed into the installer." : "✘ File not found.")
+        : AppProjectKey.FindRepository(SourceFolder) is { } repo && File.Exists(InstallerBuilder.RedistPostgres(repo)) ? "✔ Already in installer\\redist (used again)."
+        : "✘ Choose the PostgreSQL 16 Windows x86-64 installer (.exe), downloaded once from EnterpriseDB.";
+
+    private bool _isBuilding;
+    public bool IsBuilding { get => _isBuilding; private set { if (Set(ref _isBuilding, value)) CommandManager.InvalidateRequerySuggested(); } }
+
+    private string _buildLog = "";
+    public string BuildLog { get => _buildLog; private set => Set(ref _buildLog, value); }
+
+    private string? _buildStatus;
+    public string? BuildStatus { get => _buildStatus; private set => Set(ref _buildStatus, value); }
+
+    private bool _buildOk;
+    public bool BuildOk { get => _buildOk; private set => Set(ref _buildOk, value); }
+
+    private string? _lastInstaller;
+    public string? LastInstaller { get => _lastInstaller; private set => Set(ref _lastInstaller, value); }
+
+    private CancellationTokenSource? _buildCancel;
+    private readonly System.Text.StringBuilder _log = new();
+
+    private void RefreshInstallerLicences()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var keep = InstallerLicence?.Id;
+        InstallerLicences.Clear();
+        foreach (var l in _register.List()
+                     .Where(l => l.License.ExpiresAt >= today && (l.KeyId is null || l.KeyId == _key?.KeyId))
+                     .GroupBy(l => l.License.SchoolName.Trim(), StringComparer.OrdinalIgnoreCase)
+                     .Select(g => g.OrderByDescending(l => l.IssuedAtUtc).First())
+                     .OrderBy(l => l.License.SchoolName, StringComparer.OrdinalIgnoreCase))
+            InstallerLicences.Add(l);
+        InstallerLicence = InstallerLicences.FirstOrDefault(l => l.Id == keep) ?? InstallerLicences.FirstOrDefault();
+    }
+
+    private void InstallerFor(IssuedLicense? licence)
+    {
+        if (licence is null) return;
+        RefreshInstallerLicences();
+        var match = InstallerLicences.FirstOrDefault(l => l.Id == licence.Id);
+        if (match is null)
+        {
+            Warn("That licence cannot go into an installer: it has expired, a newer licence exists for the school, or it was signed with an older key.");
+            return;
+        }
+        InstallerLicence = match;
+        TrialInstaller = false;
+        SelectedTab = 4;
+    }
+
+    private void BrowseOutput()
+    {
+        var dialog = new OpenFolderDialog { Title = "Where should the installer be saved?" };
+        if (Directory.Exists(OutputFolder)) dialog.InitialDirectory = OutputFolder;
+        if (dialog.ShowDialog() == true) OutputFolder = dialog.FolderName;
+    }
+
+    private void BrowsePostgres()
+    {
+        var dialog = new OpenFileDialog { Title = "Choose the PostgreSQL 16 Windows x86-64 installer", Filter = "PostgreSQL installer (postgresql-16*.exe)|postgresql-16*.exe|Programs (*.exe)|*.exe" };
+        if (dialog.ShowDialog() == true) PostgresInstaller = dialog.FileName;
+    }
+
+    private async void BuildInstaller()
+    {
+        if (_key is null || IsBuilding) return;
+        if (AppProjectKey.FindRepository(SourceFolder) is not { } repo)
+        {
+            Warn("Choose the SchoolMS source folder first (Signing key tab).");
+            SelectedTab = 3;
+            return;
+        }
+        if (SchoolInstaller && InstallerLicence is null)
+        {
+            Warn("Choose the school whose licence goes inside, or pick \"Trial installer\".");
+            return;
+        }
+        var options = new InstallerOptions
+        {
+            RepositoryRoot = repo,
+            Version = InstallerVersion.Trim(),
+            Key = _key,
+            OutputDirectory = OutputFolder,
+            License = SchoolInstaller ? InstallerLicence : null,
+            PostgresInstaller = string.IsNullOrWhiteSpace(PostgresInstaller) ? null : PostgresInstaller.Trim(),
+            RunTests = RunTests,
+        };
+        var problems = InstallerBuilder.Validate(options);
+        if (problems.Count > 0)
+        {
+            BuildOk = false;
+            BuildStatus = string.Join(Environment.NewLine, problems);
+            return;
+        }
+        _settings.InstallerVersion = options.Version;
+        _settings.InstallerOutputFolder = OutputFolder;
+        _settings.PostgresInstaller = options.PostgresInstaller;
+        _settings.Save(_paths);
+
+        IsBuilding = true;
+        BuildOk = false;
+        LastInstaller = null;
+        BuildStatus = "Building… this takes a few minutes. You can keep issuing licences meanwhile.";
+        _log.Clear();
+        BuildLog = "";
+        _buildCancel = new CancellationTokenSource();
+        var dispatcher = System.Windows.Application.Current.Dispatcher;
+        void Log(string line) => dispatcher.BeginInvoke(() => { _log.AppendLine(line); BuildLog = _log.ToString(); });
+        try
+        {
+            LastInstaller = await Task.Run(() => InstallerBuilder.BuildAsync(options, Log, _buildCancel.Token));
+            BuildOk = true;
+            BuildStatus = options.License is { } l
+                ? $"✔ {Path.GetFileName(LastInstaller)} is ready. It installs SchoolMS for {l.License.SchoolName}, already activated ({l.License.Edition}, until {l.License.ExpiresAt:dd MMM yyyy})."
+                : $"✔ {Path.GetFileName(LastInstaller)} is ready. It installs SchoolMS with a {LicenseEvaluator.TrialDays}-day free trial; send the school a licence before it ends.";
+        }
+        catch (OperationCanceledException)
+        {
+            BuildStatus = "Build cancelled.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            BuildStatus = "✘ " + ex.Message;
+        }
+        finally
+        {
+            IsBuilding = false;
+            _buildCancel.Dispose();
+            _buildCancel = null;
+        }
     }
 
     // ------------------------------------------------------------------ key
@@ -137,6 +327,7 @@ public sealed class MainViewModel : ObservableObject
             _settings.Save(_paths);
             OnPropertyChanged(nameof(SourceKeyStatus));
             OnPropertyChanged(nameof(SourceKeyMatches));
+            OnPropertyChanged(nameof(PostgresStatus));
         }
     }
 
@@ -167,8 +358,8 @@ public sealed class MainViewModel : ObservableObject
         AppProjectKey.Write(repo, _key);
         OnPropertyChanged(nameof(SourceKeyStatus));
         OnPropertyChanged(nameof(SourceKeyMatches));
-        KeyMessage = $"Public key written to {AppProjectKey.PublicKeyPath(repo)}. Commit it, then rebuild SchoolMS and its installer " +
-                     "(build\\build-installers.ps1). Only builds made after this accept your licences.";
+        KeyMessage = $"Public key written to {AppProjectKey.PublicKeyPath(repo)}. Commit it. (Installers made on the Build installer tab " +
+                     "always use your key, even without this.)";
     }
 
     private void BackupKey()
@@ -221,17 +412,6 @@ public sealed class MainViewModel : ObservableObject
 
     private string? _city;
     public string? City { get => _city; set => Set(ref _city, value); }
-
-    private string _machineId = "";
-    public string MachineId
-    {
-        get => _machineId;
-        set { if (Set(ref _machineId, value)) OnPropertyChanged(nameof(MachineHint)); }
-    }
-
-    public string MachineHint => string.IsNullOrWhiteSpace(MachineId) ? "Shown on the school PC under Administration → Licence (or on the first-run Activation page)."
-        : LicenseRequest.IsValidMachineId(MachineId) ? "✔ " + LicenseRequest.FormatMachineId(MachineId)
-        : $"{LicenseRequest.FormatMachineId(MachineId).Replace("-", "", StringComparison.Ordinal).Length} of 16 characters";
 
     public string PackageName => LicensePackages.Matching(SelectedModules);
 
@@ -309,7 +489,6 @@ public sealed class MainViewModel : ObservableObject
     {
         SchoolName = "";
         ContactName = Phone = City = Price = Notes = null;
-        MachineId = "";
         SelectPackage(LicensePackages.Standard);
         MaxStudents = "500";
         IssuedOn = DateTime.Today;
@@ -341,7 +520,6 @@ public sealed class MainViewModel : ObservableObject
         var request = new LicenseRequest
         {
             SchoolName = SchoolName,
-            MachineId = MachineId,
             Modules = SelectedModules,
             MaxStudents = max,
             IssuedAt = DateOnly.FromDateTime(IssuedOn ?? DateTime.Today),
@@ -384,7 +562,6 @@ public sealed class MainViewModel : ObservableObject
         ContactName = entry.ContactName;
         Phone = entry.Phone;
         City = entry.City;
-        MachineId = l.MachineId;
         foreach (var m in Modules) m.Selected = l.Features.Contains(m.Key, StringComparer.OrdinalIgnoreCase);
         MaxStudents = l.MaxStudents.ToString(CultureInfo.InvariantCulture);
         IssuedOn = DateTime.Today;
@@ -422,6 +599,7 @@ public sealed class MainViewModel : ObservableObject
         Register.Clear();
         foreach (var entry in _register.Search(Search)) Register.Add(new RegisterRow(entry, today));
         var all = _register.List().Select(e => new RegisterRow(e, today)).ToList();
+        RefreshInstallerLicences();
         RegisterSummary = $"{all.Count} licences · {all.Count(r => r.IsExpiring)} expiring within {LicenseEvaluator.ExpiringSoonDays} days · {all.Count(r => r.IsExpired)} expired";
     }
 
@@ -481,7 +659,6 @@ public sealed class MainViewModel : ObservableObject
         CheckResult =
             $"{source}{nl}{nl}" +
             $"School          {l.SchoolName}{nl}" +
-            $"Computer ID     {l.MachineId}{nl}" +
             $"Package         {l.Edition}{nl}" +
             $"Modules         {LicenseIssuer.ModulesText(l.Features)}{nl}" +
             $"Max students    {l.MaxStudents:#,0}{nl}" +
@@ -519,6 +696,15 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ImportKeyCommand { get; }
     public ICommand NewKeyCommand { get; }
     public ICommand OpenDataFolderCommand { get; }
+    public ICommand BuildInstallerCommand { get; }
+    public ICommand CancelBuildCommand { get; }
+    public ICommand BrowseOutputCommand { get; }
+    public ICommand BrowsePostgresCommand { get; }
+    public ICommand OpenPostgresPageCommand { get; }
+    public ICommand OpenInnoPageCommand { get; }
+    public ICommand OpenOutputCommand { get; }
+    public ICommand InstallerForSelectedCommand { get; }
+    public ICommand InstallerForLastCommand { get; }
 
     // ------------------------------------------------------------------ helpers
 

@@ -22,11 +22,23 @@
 #define AppPort "5080"
 #define PublishDir "..\publish\win-x64"
 #define PgInstallerName "postgresql-16-windows-x64.exe"
+; Optional, from the licence generator's "Build installer" tab:
+;   /DLicenseFile=<path to .lic>   the school's licence goes in, so SchoolMS is activated from the first start
+;   /DOutputSuffix=-iqra-school    appended to the setup file name
+;   /DSchoolName=Iqra School       shown on the installer's welcome page
+#ifndef OutputSuffix
+  #define OutputSuffix ""
+#endif
 
 ; The installer must work on a PC with no internet, so everything it needs is packed inside it.
 ; Stop the build early, with a clear message, if a piece is missing.
 #if !FileExists(AddBackslash(SourcePath) + PublishDir + "\SchoolMS.Web.exe")
   #error The release build is missing (publish\win-x64\SchoolMS.Web.exe). Run build\publish.ps1 first, or use build\build-installers.ps1.
+#endif
+#ifdef LicenseFile
+  #if !FileExists(LicenseFile)
+    #error The licence file given with /DLicenseFile was not found.
+  #endif
 #endif
 #if !FileExists(AddBackslash(SourcePath) + "redist\" + PgInstallerName)
   #error installer\redist\postgresql-16-windows-x64.exe is missing. Download the PostgreSQL 16 Windows x86-64 installer once (see installer\redist\README.md) so schools can install without internet.
@@ -47,7 +59,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\publish
-OutputBaseFilename=SchoolMS-Setup-{#AppVersion}
+OutputBaseFilename=SchoolMS-Setup-{#AppVersion}{#OutputSuffix}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -66,6 +78,15 @@ Name: "{commonappdata}\SchoolMS\logs"; Flags: uninsneveruninstall
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,appsettings.Development.json"
 Source: "scripts\setup-database.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Check: NeedsPostgres
+#ifdef LicenseFile
+; The school's licence: SchoolMS starts activated (a newer one replaces the old on upgrade). Without it: 15-day trial.
+Source: "{#LicenseFile}"; DestDir: "{commonappdata}\SchoolMS\data"; DestName: "license.lic"; Flags: ignoreversion uninsneveruninstall
+#endif
+
+#ifdef SchoolName
+[Messages]
+WelcomeLabel2=This will install SchoolMS {#AppVersion} for {#SchoolName}.%n%nIt includes everything it needs (database included), so no internet connection is required.
+#endif
 
 [INI]
 Filename: "{app}\SchoolMS.url"; Section: "InternetShortcut"; Key: "URL"; String: "http://localhost:{#AppPort}"
