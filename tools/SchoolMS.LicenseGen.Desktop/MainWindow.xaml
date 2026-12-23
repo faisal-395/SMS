@@ -138,25 +138,26 @@
                     </WrapPanel>
                     <TextBox Text="{Binding MaxStudents, UpdateSourceTrigger=PropertyChanged}"/>
                   </DockPanel>
-                  <Grid Margin="0,4,0,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="12"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel>
                       <TextBlock Style="{StaticResource Label}" Text="Issue date"/>
                       <DatePicker SelectedDate="{Binding IssuedOn}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                       <TextBlock Style="{StaticResource Label}" Text="Valid until (last day)"/>
-                      <DockPanel>
-                        <DatePicker DockPanel.Dock="Left" Width="150" SelectedDate="{Binding ExpiresOn}"/>
-                        <WrapPanel Margin="6,0,0,0">
-                          <Button Style="{StaticResource Small}" Content="1 month" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="1"/>
-                          <Button Style="{StaticResource Small}" Content="6 months" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="6"/>
-                          <Button Style="{StaticResource Small}" Content="1 year" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="12"/>
-                          <Button Style="{StaticResource Small}" Content="2 years" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="24"/>
-                        </WrapPanel>
-                      </DockPanel>
+                      <DatePicker SelectedDate="{Binding ExpiresOn}"/>
                     </StackPanel>
+                    <TextBlock Grid.Column="3" Margin="12,0,0,6" VerticalAlignment="Bottom" FontWeight="SemiBold" Foreground="#1E5AA8" Text="{Binding ValidityText}"/>
                   </Grid>
+                  <WrapPanel Margin="-4,2,0,2">
+                    <TextBlock VerticalAlignment="Center" Margin="4,0,4,0" Style="{StaticResource Label}" Text="Set validity:"/>
+                    <Button Style="{StaticResource Small}" Content="1 month" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="1"/>
+                    <Button Style="{StaticResource Small}" Content="3 months" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="3"/>
+                    <Button Style="{StaticResource Small}" Content="6 months" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="6"/>
+                    <Button Style="{StaticResource Small}" Content="1 year" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="12"/>
+                    <Button Style="{StaticResource Small}" Content="2 years" Command="{Binding SetExpiryMonthsCommand}" CommandParameter="24"/>
+                  </WrapPanel>
                   <TextBlock Style="{StaticResource Hint}" Text="SchoolMS warns 30 days before expiry. After it, the school can still view and print, but not save."/>
                   <Grid Margin="0,6,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>

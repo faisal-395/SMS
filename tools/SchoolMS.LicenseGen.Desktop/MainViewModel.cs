@@ -250,10 +250,25 @@ public sealed class MainViewModel : ObservableObject
     public string MaxStudents { get => _maxStudents; set => Set(ref _maxStudents, value); }
 
     private DateTime? _issuedOn;
-    public DateTime? IssuedOn { get => _issuedOn; set => Set(ref _issuedOn, value); }
+    public DateTime? IssuedOn { get => _issuedOn; set { if (Set(ref _issuedOn, value)) OnPropertyChanged(nameof(ValidityText)); } }
 
     private DateTime? _expiresOn;
-    public DateTime? ExpiresOn { get => _expiresOn; set => Set(ref _expiresOn, value); }
+    public DateTime? ExpiresOn { get => _expiresOn; set { if (Set(ref _expiresOn, value)) OnPropertyChanged(nameof(ValidityText)); } }
+
+    /// <summary>e.g. "365 days (1 year)" next to the dates, so a wrong date stands out.</summary>
+    public string ValidityText
+    {
+        get
+        {
+            if (IssuedOn is not { } from || ExpiresOn is not { } to) return "";
+            var days = (to.Date - from.Date).Days + 1;
+            if (days <= 0) return "Ends before it starts";
+            // Name the period only when it is exactly whole months (what the quick buttons set).
+            var months = Enumerable.Range(1, 120).FirstOrDefault(m => from.Date.AddMonths(m).AddDays(-1) == to.Date);
+            var span = months == 0 ? "" : months % 12 == 0 ? $"{months / 12} year{(months == 12 ? "" : "s")}" : $"{months} month{(months == 1 ? "" : "s")}";
+            return span.Length == 0 ? $"{days} days" : $"{days} days ({span})";
+        }
+    }
 
     private void SetExpiry(int months)
     {
